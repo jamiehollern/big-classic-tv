@@ -149,15 +149,16 @@ fun Clock(modifier: Modifier = Modifier) {
 /** Controls for a movie, episode or catch-up programme. */
 @Composable
 fun TransportBar(playing: NowPlaying, engine: PlayerEngine, modifier: Modifier = Modifier) {
-    var position by remember { mutableLongStateOf(engine.positionMs()) }
+    var position by remember { mutableLongStateOf(engine.shownPositionMs()) }
     var duration by remember { mutableLongStateOf(engine.durationMs()) }
     var paused by remember { mutableStateOf(engine.isPaused) }
-    LaunchedEffect(Unit) {
+    val scan by engine.scanSpeed.collectAsStateWithLifecycle()
+    LaunchedEffect(scan != 0) {
         while (true) {
-            position = engine.positionMs()
+            position = engine.shownPositionMs()
             duration = engine.durationMs()
             paused = engine.isPaused
-            delay(250)
+            delay(if (scan != 0) SCAN_REDRAW_MS else 250)
         }
     }
     val (title, subtitle) = when (playing) {
@@ -180,14 +181,19 @@ fun TransportBar(playing: NowPlaying, engine: PlayerEngine, modifier: Modifier =
             Text(subtitle, color = IptivColors.TextDim, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Badge(if (paused) "PAUSED" else "PLAYING", if (paused) IptivColors.Cool else IptivColors.Hot)
+            when {
+                scan != 0 -> Badge(scanLabel(scan), IptivColors.Accent)
+                paused -> Badge("PAUSED", IptivColors.Cool)
+                else -> Badge("PLAYING", IptivColors.Hot)
+            }
             Text(Formats.duration(position), color = IptivColors.Text, style = MaterialTheme.typography.bodyMedium)
             ProgressLine(if (duration > 0) position.toFloat() / duration else 0f, Modifier.weight(1f))
             Text(
-                if (duration > 0) Formats.duration(duration) else "--:--",
+                if (duration > 0) "-${Formats.duration((duration - position).coerceAtLeast(0))}" else "--:--",
                 color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium,
             )
         }
+        if (scan != 0) Text(SCAN_HINT, color = IptivColors.TextFaint, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -201,10 +207,11 @@ fun TransportBar(playing: NowPlaying, engine: PlayerEngine, modifier: Modifier =
 fun BoxScope.LiveShiftOverlay(engine: PlayerEngine, nudge: Int, channelName: String?, onBarVisible: (Boolean) -> Unit) {
     var timeline by remember { mutableStateOf(engine.liveTimeline()) }
     var recent by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    val scan by engine.scanSpeed.collectAsStateWithLifecycle()
+    LaunchedEffect(scan != 0) {
         while (true) {
             timeline = engine.liveTimeline()
-            delay(500)
+            delay(if (scan != 0) SCAN_REDRAW_MS else 500)
         }
     }
     LaunchedEffect(nudge) {
@@ -232,17 +239,24 @@ fun BoxScope.LiveShiftOverlay(engine: PlayerEngine, nudge: Int, channelName: Str
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 when {
+                    scan != 0 -> Badge(scanLabel(scan), IptivColors.Accent)
                     line.paused -> Badge("PAUSED", IptivColors.Cool)
                     shifted -> Badge("${Formats.duration(line.behindMs)} BEHIND", IptivColors.Accent)
                     else -> Badge("LIVE", IptivColors.Hot)
                 }
+                // Where the picture is: the time it was broadcast, and how far behind live that is.
+                Text(
+                    if (shifted) "${Formats.timeMs(line.playMs)}  ·  -${Formats.duration(line.behindMs)}" else Formats.timeMs(line.playMs),
+                    color = IptivColors.Text, style = MaterialTheme.typography.bodyMedium,
+                )
                 Text(Formats.time(line.startMs / 1000), color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium)
                 val span = (line.liveMs - line.startMs).coerceAtLeast(1)
                 ProgressLine((line.playMs - line.startMs).toFloat() / span, Modifier.weight(1f))
                 Text("Live ${Formats.time(line.liveMs / 1000)}", color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium)
             }
             Text(
-                if (shifted) "Play/Pause  ·  Rewind  ·  Fast forward  ·  Back for live"
+                if (scan != 0) SCAN_HINT
+                else if (shifted) "Play/Pause  ·  Rewind  ·  Fast forward  ·  Back for live"
                 else "Play/Pause to pause  ·  Rewind to go back",
                 color = IptivColors.TextFaint, style = MaterialTheme.typography.bodyMedium,
             )
@@ -255,6 +269,13 @@ fun BoxScope.LiveShiftOverlay(engine: PlayerEngine, nudge: Int, channelName: Str
         )
     }
 }
+
+/** "REWIND 4×" or "FORWARD 2×". [speed] is negative for rewind. */
+private fun scanLabel(speed: Int) = "${if (speed < 0) "REWIND" else "FORWARD"} ${kotlin.math.abs(speed)}×"
+
+private const val SCAN_HINT = "Rewind or Fast forward again to change speed  ·  Play or OK to watch from here  ·  Back to cancel"
+/** How often the position is redrawn while it is moving on its own. */
+private const val SCAN_REDRAW_MS = 50L
 
 @Composable
 fun DigitEntry(text: String, modifier: Modifier = Modifier) {

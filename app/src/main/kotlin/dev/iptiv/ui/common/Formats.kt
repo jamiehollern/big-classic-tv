@@ -8,11 +8,14 @@ import java.time.format.DateTimeFormatter
 object Formats {
     private val zone: ZoneId get() = ZoneId.systemDefault()
     private val clock = DateTimeFormatter.ofPattern("HH:mm")
+    private val clockSeconds = DateTimeFormatter.ofPattern("HH:mm:ss")
     private val day = DateTimeFormatter.ofPattern("EEE d MMM")
     private val date = DateTimeFormatter.ofPattern("d MMM yyyy")
     private val dateTime = DateTimeFormatter.ofPattern("d MMM HH:mm")
 
     fun time(epochSec: Long): String = clock.format(Instant.ofEpochSecond(epochSec).atZone(zone))
+    /** To the second, for a position in live TV. */
+    fun timeMs(epochMs: Long): String = clockSeconds.format(Instant.ofEpochMilli(epochMs).atZone(zone))
     fun day(epochSec: Long): String = day.format(Instant.ofEpochSecond(epochSec).atZone(zone))
     fun date(epochSec: Long): String = date.format(Instant.ofEpochSecond(epochSec).atZone(zone))
     fun dateTimeMs(epochMs: Long): String = dateTime.format(Instant.ofEpochMilli(epochMs).atZone(zone))

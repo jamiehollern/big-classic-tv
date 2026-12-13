@@ -37,9 +37,10 @@ import kotlinx.coroutines.delay
  * the remote handling and everything that appears on top of the picture.
  *
  *  Live:   Up/Down or CH+/CH- zap · OK banner, OK again to record · Back previous channel, twice for the guide
- *          Play/Pause pause · Rewind/Fast forward move through the live buffer · Back returns to live
+ *          Play/Pause pause · Back returns to live
  *          Left/Right channel list · Menu, Guide or long OK guide · digits direct entry
- *  Video:  Left/Right seek · OK pause · Back returns to where it was started from
+ *  Video:  Left/Right skip 10s · OK pause · Back returns to where it was started from
+ *  Both:   Rewind/Fast forward search at 1x, again for 2x, 4x, 10x; Play/Pause or OK watches from there, Back cancels
  *  Both:   long Play/Pause toggles the debug overlay
  */
 @Composable
@@ -65,6 +66,7 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
     val keys = remember { KeyMemory() }
     val dialogs = LocalDialogs.current
     val recording by vm.recorder.active.collectAsStateWithLifecycle()
+    val scan by vm.engine.scanSpeed.collectAsStateWithLifecycle()
     DisposableEffect(dialogs) {
         dialogs.refocus = { focus.requestFocus() }
         onDispose { }
@@ -150,12 +152,45 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
             return true
         }
 
+        // Rewinding or fast forwarding, on live TV and video alike. Each press is one speed step,
+        // so a held key counts once.
+        val scanning = vm.engine.scanSpeed.value != 0
+        if (code == KeyEvent.KEYCODE_MEDIA_REWIND || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+            if (first) {
+                vm.engine.scan(if (code == KeyEvent.KEYCODE_MEDIA_REWIND) -1 else 1)
+                transportNudge++
+                shiftNudge++
+            }
+            return true
+        }
+        if (scanning) {
+            val play = isOk || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            if (play || code == KeyEvent.KEYCODE_BACK) {
+                // Act on the press and swallow its release, which would otherwise pause or leave.
+                if (first) {
+                    vm.engine.endScan(play)
+                    keys.endedScan = true
+                    transportNudge++
+                    shiftNudge++
+                }
+                return true
+            }
+        } else if (keys.endedScan) {
+            // The rest of the press that ended a search belongs to nobody.
+            if (!first && (isOk || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_BACK)) {
+                if (!down) {
+                    keys.endedScan = false
+                    keys.longPlay = false
+                }
+                return true
+            }
+            keys.endedScan = false
+        }
+
         if (!live) {
             when (code) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND ->
-                    if (down) { vm.engine.seekBy(if (code == KeyEvent.KEYCODE_MEDIA_REWIND) -30_000 else -10_000); transportNudge++ }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
-                    if (down) { vm.engine.seekBy(if (code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 30_000 else 10_000); transportNudge++ }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (down) { vm.engine.seekBy(-VIDEO_SKIP_MS); transportNudge++ }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) { vm.engine.seekBy(VIDEO_SKIP_MS); transportNudge++ }
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (!down) {
                     if (!keys.longPlay) { vm.engine.togglePause(); transportNudge++ }
                     keys.longPlay = false
@@ -178,15 +213,6 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN ->
                 if (down) playback.zap(-1, held = event.repeatCount > 0)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (first) listOpen = true
-            // Held keys repeat many times a second; every few repeats is a comfortable pace.
-            KeyEvent.KEYCODE_MEDIA_REWIND -> if (down && event.repeatCount % SEEK_EVERY_REPEATS == 0) {
-                vm.engine.seekBy(-LIVE_REWIND_MS)
-                shiftNudge++
-            }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down && event.repeatCount % SEEK_EVERY_REPEATS == 0) {
-                vm.engine.seekBy(LIVE_FORWARD_MS)
-                shiftNudge++
-            }
             KeyEvent.KEYCODE_BACK -> if (!down) {
                 // Paused or rewound: Back means "take me back to live".
                 if (vm.engine.isTimeshifted) {
@@ -242,7 +268,7 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
         recording?.let { RecordingBadge(it.title, Modifier.align(Alignment.TopStart)) }
 
         AnimatedVisibility(
-            visible = !live && transportVisible,
+            visible = !live && (transportVisible || scan != 0),
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) { nowPlaying?.let { TransportBar(it, vm.engine) } }
@@ -274,11 +300,10 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
 private class KeyMemory {
     var swallowOk = false
     var longPlay = false
+    var endedScan = false
     var lastBackAt = 0L
 }
 
 private const val BANNER_MS = 4_500L
 private const val DOUBLE_BACK_MS = 2_500L
-private const val LIVE_REWIND_MS = 15_000L
-private const val LIVE_FORWARD_MS = 30_000L
-private const val SEEK_EVERY_REPEATS = 6
+private const val VIDEO_SKIP_MS = 10_000L

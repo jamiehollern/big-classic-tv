@@ -98,6 +98,17 @@ class PlayerEngine @Inject constructor(
     private var resumeAtMs = 0L
     private var failures = 0
     private var startedAt = 0L
+
+    private val _scanSpeed = MutableStateFlow(0)
+    /**
+     * Rewind or fast forward in progress: the picture is held while the position moves at
+     * this many times real time, negative for rewind. 0 when not searching.
+     */
+    val scanSpeed: StateFlow<Int> = _scanSpeed
+    /** Where the search was, and when, the last time its speed changed. */
+    private var scanBaseMs = 0L
+    private var scanBaseAt = 0L
+    private var scanWasPaused = false
     private var firstFrame = false
 
     /** Opens DNS, TCP and TLS to the provider ahead of the first request. [origin] has no credentials. */
@@ -151,6 +162,7 @@ class PlayerEngine @Inject constructor(
 
     fun stop() {
         handler.removeCallbacksAndMessages(null)
+        clearScan()
         url = null
         liveUrl = null
         closeBuffer()
@@ -183,6 +195,7 @@ class PlayerEngine @Inject constructor(
     /** Takes the picture off the screen but keeps downloading, for a recording that must carry on. */
     fun detach() {
         handler.removeCallbacksAndMessages(null)
+        clearScan()
         stopPlayer()
         _state.value = PlaybackState.Idle
     }
@@ -250,6 +263,9 @@ class PlayerEngine @Inject constructor(
 
     fun positionMs(): Long = player.currentPosition.coerceAtLeast(0)
 
+    /** The position to show on screen: where a rewind or fast forward has got to, or else [positionMs]. */
+    fun shownPositionMs(): Long = if (!live && _scanSpeed.value != 0) scanTargetMs() else positionMs()
+
     /** 0 when unknown. */
     fun durationMs(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
@@ -275,7 +291,7 @@ class PlayerEngine @Inject constructor(
         val buffer = buffer ?: return null
         if (!live) return null
         val liveMs = buffer.liveMs()
-        val raw = playheadMs().coerceAtMost(liveMs)
+        val raw = (if (_scanSpeed.value != 0) scanTargetMs() else playheadMs()).coerceAtMost(liveMs)
         if (!shifted && player.isPlaying) naturalLagMs = liveMs - raw
         // The provider sends a few seconds ahead, so even live playback trails the download.
         // That gap is not the viewer's doing and is left out of what they are shown.
@@ -308,10 +324,103 @@ class PlayerEngine @Inject constructor(
     }
 
     fun seekBy(deltaMs: Long) {
+        if (_scanSpeed.value != 0) {
+            // Searching: move the search, not the picture.
+            scanBaseMs = scanTargetMs() + deltaMs
+            scanBaseAt = SystemClock.elapsedRealtime()
+            return
+        }
         if (live) return seekLiveBy(deltaMs)
         if (!player.isCurrentMediaItemSeekable) return
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0)
-        player.seekTo(if (durationMs() > 0) target.coerceAtMost(durationMs() - 2_000) else target)
+        player.seekTo(if (durationMs() > 0) target.coerceAtMost(durationMs() - VIDEO_END_MARGIN_MS) else target)
+    }
+
+    /**
+     * Rewind ([direction] -1) or fast forward (+1). The picture is held and the position moves
+     * at 1x; each further call in the same direction is the next of [SCAN_SPEEDS], and a call
+     * in the other direction turns round at 1x. [endScan] plays from wherever it has got to.
+     * A raw transport stream can't be played backwards or fast, so the picture does not follow.
+     */
+    fun scan(direction: Int) {
+        val current = _scanSpeed.value
+        if (current == 0) {
+            if (scanBounds() == null) return
+            // Watching live, there is nothing ahead to fast forward into.
+            if (live && direction > 0 && !shifted) return
+            scanBaseMs = if (live) playheadMs() else positionMs()
+            scanWasPaused = !player.playWhenReady
+            if (live) shifted = true
+            player.playWhenReady = false
+        } else {
+            scanBaseMs = scanTargetMs()
+        }
+        scanBaseAt = SystemClock.elapsedRealtime()
+        val faster = SCAN_SPEEDS.firstOrNull { it > kotlin.math.abs(current) } ?: SCAN_SPEEDS.last()
+        _scanSpeed.value = direction * if (current == 0 || (current > 0) != (direction > 0)) SCAN_SPEEDS.first() else faster
+        events.removeCallbacks(scanTick)
+        events.postDelayed(scanTick, SCAN_TICK_MS)
+    }
+
+    /** Ends a rewind or fast forward: [play] from where it got to, or carry on from where the picture was. */
+    fun endScan(play: Boolean) {
+        if (_scanSpeed.value == 0) return
+        val bounds = scanBounds()
+        val target = scanTargetMs()
+        clearScan()
+        if (!play || bounds == null) {
+            player.playWhenReady = !scanWasPaused
+            return
+        }
+        val buffer = if (live) buffer else null
+        when {
+            !live -> {
+                player.seekTo(target)
+                player.playWhenReady = true
+            }
+            buffer == null -> Unit
+            target >= bounds.last -> goLive()
+            else -> {
+                startOffset = buffer.offsetAt(target)
+                start()
+            }
+        }
+    }
+
+    /** The earliest and latest positions a search may reach; null when what is playing can't be searched. */
+    private fun scanBounds(): LongRange? {
+        if (live) {
+            val buffer = buffer ?: return null
+            val newest = buffer.liveMs() - naturalLagMs - LIVE_EDGE_SNAP_MS
+            val oldest = buffer.oldestMs()
+            return oldest..newest.coerceAtLeast(oldest)
+        }
+        val duration = durationMs()
+        if (duration <= VIDEO_END_MARGIN_MS || !player.isCurrentMediaItemSeekable) return null
+        return 0L..duration - VIDEO_END_MARGIN_MS
+    }
+
+    private fun scanTargetMs(): Long {
+        val moved = (SystemClock.elapsedRealtime() - scanBaseAt) * _scanSpeed.value
+        val bounds = scanBounds() ?: return scanBaseMs
+        return (scanBaseMs + moved).coerceIn(bounds.first, bounds.last)
+    }
+
+    private fun clearScan() {
+        events.removeCallbacks(scanTick)
+        _scanSpeed.value = 0
+    }
+
+    /** A search that reaches either end plays from there. */
+    private val scanTick = object : Runnable {
+        override fun run() {
+            val speed = _scanSpeed.value
+            if (speed == 0) return
+            val bounds = scanBounds() ?: return endScan(play = false)
+            val target = scanTargetMs()
+            if ((speed < 0 && target <= bounds.first) || (speed > 0 && target >= bounds.last)) endScan(play = true)
+            else events.postDelayed(this, SCAN_TICK_MS)
+        }
     }
 
     var volume: Float
@@ -321,6 +430,7 @@ class PlayerEngine @Inject constructor(
     private fun start() {
         val url = url ?: return
         handler.removeCallbacksAndMessages(null)
+        clearScan()
         startedAt = SystemClock.elapsedRealtime()
         firstFrame = false
         val buffer = if (live) buffer else null
@@ -503,6 +613,11 @@ class PlayerEngine @Inject constructor(
         /** Fast-forwarding to within this of live just goes live. */
         const val LIVE_EDGE_SNAP_MS = 5_000L
         const val BUFFER_STALL_MS = 2_000L
+        /** Rewind and fast forward speeds, in times real time; each press is the next one. */
+        val SCAN_SPEEDS = listOf(1, 2, 4, 10)
+        const val SCAN_TICK_MS = 200L
+        /** Seeking never lands closer to the end of a video than this. */
+        const val VIDEO_END_MARGIN_MS = 2_000L
         /** The buffer used for recording when live pause is off or nothing is on screen: two segments. */
         const val MIN_CAPTURE_BYTES = 2 * LiveBuffer.SEGMENT_BYTES
         /** A recording stops rather than fill the last of the device's storage. */

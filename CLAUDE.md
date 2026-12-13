@@ -148,7 +148,9 @@ the first time after launch; guide scrolling 99th percentile frame 19ms with no 
 Live TV is saved to `cacheDir/timeshift` as it downloads (16 MB segment files, oldest deleted at the limit in
 Settings, default 2 GB, or when under 400 MB of disk is free). The player reads `timeshift://` URIs through
 `TimeshiftDataSource`. A raw transport stream cannot be seeked, so rewind and fast forward restart the player
-at a byte offset looked up by arrival time; that takes about as long as a zap. Changing channel deletes the
+at a byte offset looked up by arrival time; that takes about as long as a zap. So Rewind and Fast forward
+are a search (`PlayerEngine.scan`): the picture is held, the position on the bar moves at 1×, 2×, 4× or 10×
+(one step per press), and Play or OK restarts the player there. Video uses the same search. Changing channel deletes the
 buffer. Setting the limit to Off plays straight from the network, as before. Measured with the buffer on:
 zap 530-800ms, the same as without it.
 
