@@ -177,7 +177,8 @@ fun GuideGrid(
                 state.settleScroll(snap = true)
             }
             .onFocusChanged { state.hasFocus = it.isFocused }
-            .focusable()
+            // An empty list has nothing to focus: taking focus would make it vanish from the screen.
+            .focusable(enabled = state.channels.isNotEmpty())
             .onKeyEvent { onKey(it.nativeKeyEvent) }
             .drawBehind { drawGuide(state, look, logos) },
     )

@@ -1,9 +1,9 @@
 # The remote
 
 The Fire TV Cube (3rd gen) remote, top to bottom. "Reaches the app" means Big Classic TV
-gets a key event for it. Rows marked *to confirm* come from Amazon's documentation and
-have not been checked on this Cube yet: open the app, press the button, and look for
-`key KEYCODE_…` in `adb logcat -s BigClassic` (every button that reaches the app is logged).
+gets a key event for it. Checked on this Cube on 13 Dec 2026 by pressing each button and
+reading `adb logcat -s BigClassic` (every button that reaches the app is logged as
+`key KEYCODE_…`).
 
 | Row | Button | Key code | Reaches the app | What it does in Big Classic TV |
 |---|---|---|---|---|
@@ -18,8 +18,8 @@ have not been checked on this Cube yet: open the app, press the button, and look
 | 5 | Play/Pause | `MEDIA_PLAY_PAUSE` | Yes | Movies and catch-up: pause. Guide: favourite the channel. Hold: statistics overlay. Live TV: nothing yet. |
 | 5 | Fast forward | `MEDIA_FAST_FORWARD` | Yes | Movies and catch-up: forward 30s. Guide: page down. Live TV: nothing yet. |
 | 6 | Volume + / − | none (IR/HDMI-CEC to the TV or soundbar) | No | |
-| 6 | Channel up / down | `CHANNEL_UP` `CHANNEL_DOWN` | *To confirm* | Zap, same as Up/Down; in the guide, move a row. |
-| 6 | Live TV / guide (TV icon) | `GUIDE` or none | *To confirm*; it may always open Fire TV's own Live tab | If it arrives: opens the guide. |
+| 6 | Channel up / down | `CHANNEL_UP` `CHANNEL_DOWN` | Yes | Zap, same as Up/Down; in the guide, move a row. |
+| 6 | Live TV / guide (TV icon) | none | No, nothing arrived when it was pressed | |
 | 7 | Mute | none (IR/HDMI-CEC) | No | |
 | 7 | Settings (cog) | none | No, always Fire TV quick settings | |
 | 7 | Recents (two squares) | none | No, always Fire TV recent apps | |
@@ -27,8 +27,8 @@ have not been checked on this Cube yet: open the app, press the button, and look
 
 ## What is free to use
 
-Sure: the ring, Select, Back, Menu, Rewind, Play/Pause, Fast forward, and a long press of
-any of them. To confirm: Channel up/down and the Live TV button.
+The ring, Select, Back, Menu, Rewind, Play/Pause, Fast forward, Channel up/down, and a long
+press of any of them. Everything else is taken by Fire OS or goes to the TV.
 
 Unused today, so candidates for better controls:
 
