@@ -1,0 +1,72 @@
+package dev.iptiv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * User-tunable settings and the last-watched channel. SharedPreferences on purpose:
+ * it is read synchronously during cold start, before anything else is ready.
+ * Nothing secret is stored here.
+ */
+@Singleton
+class AppSettings @Inject constructor(@ApplicationContext context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    inner class IntSetting(private val key: String, val default: Int, val choices: List<Int>) {
+        private val state = MutableStateFlow(prefs.getInt(key, default))
+        val flow: StateFlow<Int> = state
+        var value: Int
+            get() = state.value
+            set(v) {
+                state.value = v
+                prefs.edit().putInt(key, v).apply()
+            }
+
+        /** Moves to the next allowed value, wrapping round. */
+        fun cycle() {
+            value = choices[(choices.indexOf(value) + 1).mod(choices.size)]
+        }
+    }
+
+    inner class BoolSetting(private val key: String, default: Boolean) {
+        private val state = MutableStateFlow(prefs.getBoolean(key, default))
+        val flow: StateFlow<Boolean> = state
+        var value: Boolean
+            get() = state.value
+            set(v) {
+                state.value = v
+                prefs.edit().putBoolean(key, v).apply()
+            }
+
+        fun toggle() {
+            value = !value
+        }
+    }
+
+    /** How often the channel list and guide refresh while the app is on screen. */
+    val refreshMinutes = IntSetting("refresh_min", 10, listOf(5, 10, 15, 30, 60, 180, 720))
+    /** How often the full programme guide is downloaded again. */
+    val epgRefreshMinutes = IntSetting("epg_refresh_min", 10, listOf(10, 30, 60, 180, 360, 720))
+    val epgPastHours = IntSetting("epg_past_h", 6, listOf(2, 6, 12, 24, 72))
+    val epgFutureHours = IntSetting("epg_future_h", 48, listOf(12, 24, 48, 72, 168))
+    /** Media buffered before the first frame. Lower zaps faster; higher is steadier. */
+    val startBufferMs = IntSetting("start_buffer_ms", 400, listOf(200, 300, 400, 500, 750, 1000, 2000))
+    val rebufferMs = IntSetting("rebuffer_ms", 2000, listOf(1000, 2000, 3000, 5000))
+    val debugOverlay = BoolSetting("debug_overlay", false)
+
+    data class LastChannel(val streamId: Long, val lineupKey: String?)
+
+    fun lastChannel(profileId: Long): LastChannel? {
+        val id = prefs.getLong("last_stream_$profileId", -1)
+        return if (id < 0) null else LastChannel(id, prefs.getString("last_lineup_$profileId", null))
+    }
+
+    fun saveLastChannel(profileId: Long, streamId: Long, lineupKey: String) {
+        prefs.edit().putLong("last_stream_$profileId", streamId).putString("last_lineup_$profileId", lineupKey).apply()
+    }
+}

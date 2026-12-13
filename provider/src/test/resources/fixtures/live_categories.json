@@ -1,0 +1,6 @@
+[{"category_id":"12","category_name":"UK | Entertainment","parent_id":0},
+ {"category_id":7,"category_name":"Sports","parent_id":"0"},
+ {"category_id":"12","category_name":"Duplicate of 12","parent_id":0},
+ {"category_id":null,"category_name":"No id"},
+ {"category_id":"31"},
+ "garbage"]

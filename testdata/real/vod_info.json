@@ -1,0 +1,41 @@
+{
+    "info": {
+        "kinopoisk_url": "http://example.invalid/267",
+        "tmdb_id": 586451,
+        "name": "Blow the Man Down",
+        "o_name": "Blow the Man Down",
+        "cover_big": "http://example.invalid/36.jpg",
+        "movie_image": "http://example.invalid/36.jpg",
+        "releasedate": "2019-04-26",
+        "episode_run_time": 90,
+        "youtube_trailer": "uWM1U_kd0rE",
+        "director": "Danielle Krudy, Laura Klein, Bridget Savage Cole, Kat Hess, Michael Kefeyalew",
+        "actors": "Morgan Saylor, Sophie Lowe, Margo Martindale, June Squibb, Annette O'Toole",
+        "cast": "Morgan Saylor, Sophie Lowe, Margo Martindale, June Squibb, Annette O'Toole",
+        "description": "While grieving for the loss of their mother, the Connolly sisters suddenly find they have a crime to cover up, leading them deep into the underbelly of their salty Maine fishing village.",
+        "plot": "While grieving for the loss of their mother, the Connolly sisters suddenly find they have a crime to cover up, leading them deep into the underbelly of their salty Maine fishing village.",
+        "age": "",
+        "mpaa_rating": "",
+        "rating_count_kinopoisk": 0,
+        "country": "United States of America",
+        "genre": "Drama, Mystery, Comedy",
+        "backdrop_path": [
+            "http://example.invalid/268.jpg"
+        ],
+        "duration_secs": 5400,
+        "duration": "01:30:00",
+        "video": [],
+        "audio": [],
+        "bitrate": 0,
+        "rating": 6.2
+    },
+    "movie_data": {
+        "stream_id": 404410,
+        "name": "Blow the Man Down (2019)",
+        "added": "1610981821",
+        "category_id": "180",
+        "container_extension": "mp4",
+        "custom_sid": "",
+        "direct_source": ""
+    }
+}

@@ -1,0 +1,6 @@
+[
+ {"num":1,"name":"A Film (2024)","stream_type":"movie","stream_id":9001,"stream_icon":"http:\/\/img.example.test\/a.jpg","rating":"7.4","rating_5based":3.7,"added":"1700000100","category_id":"44","container_extension":"mkv","custom_sid":null,"direct_source":""},
+ {"num":2,"name":"Another Film","stream_id":"9002","stream_icon":null,"rating":8,"added":1700000200,"category_id":44,"container_extension":".mp4"},
+ {"num":3,"name":"Unrated","stream_id":9003,"rating":"","added":"","category_id":"","container_extension":null},
+ {"num":4,"name":"NaN rating","stream_id":9004,"rating":"N\/A"}
+]

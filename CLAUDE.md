@@ -1,0 +1,152 @@
+# Big Classic TV (codename iptiv)
+
+Native Android TV IPTV client for an Amazon Fire TV Cube. Sideload only. The app is called **Big Classic TV** on
+screen; the package, application id and module names stay `dev.iptiv` so installs keep the saved sign-in.
+Icon and banner sources are in `branding/` (render with `rsvg-convert` into `app/src/main/res/drawable-nodpi`).
+The actual device (checked over adb) is a Fire TV Cube 3rd gen, model `AFTGAZL`: **Fire OS 7.7, Android 9,
+API 28, 32-bit only (`armeabi-v7a`)**, not Fire OS 8. Anything that needs API 29+ must have a fallback.
+adb on this Mac must be started from iTerm (`adb kill-server && adb connect <ip>:5555`): macOS blocks
+local-network access for an adb daemon started from the PhpStorm/Claude session.
+**Speed and responsiveness beat everything else.** When a choice trades speed for convenience, choose speed.
+
+## Rules that must not be broken
+
+1. **The UI never waits on the network.** Screens read Room through repository Flows. Only the sync layer
+   (`:data/sync`) and playback talk to the provider. No spinner may ever cover the guide or the player.
+2. **Room is the single source of truth.** Synced tables are written only by the sync layer. User-state tables
+   (`favourite`, `recent`, `hidden_category`, `channel_number`) are never touched by sync.
+3. **UI code never imports `dev.iptiv.provider.xtream`.** `ProviderFactory` in `:data` is the only place that picks
+   a `Provider` implementation, so an `M3uProvider` can be added without UI changes.
+4. **Credentials never appear in code, git, or logs.** Profiles live in an encrypted DataStore (AES-GCM, Android
+   Keystore key). Classes holding a password are not data classes and override `toString`. Playback URLs contain
+   the username and password: never log a URL. `ProviderException` messages are credential-free by construction;
+   keep them that way (no `cause` chaining from OkHttp).
+5. **The EPG grid is one Canvas** with its own focus and scroll model, virtualised on both axes. Never build it
+   from per-programme composables, lazy lists or RecyclerView.
+6. **One long-lived ExoPlayer.** Swap MediaItems; never rebuild the player. Hardware decoding only: do not add
+   FFmpeg or other software decoder extensions.
+7. **Never exceed the provider's `max_connections`.** Adjacent-channel preloading runs only when it is above 1,
+   and preloads are released immediately on zap. The guide preview is the same player, not a second stream.
+8. **Parse big responses as streams.** Catalogue JSON is decoded while it downloads; XMLTV is parsed with
+   XmlPullParser while it downloads. Never read a whole response into memory.
+9. **A sync never wipes good data.** Empty provider answers are ignored; a failed run prunes nothing.
+10. **Room runs on the bundled SQLite driver** (`BundledSQLiteDriver` in `DataModule`), never the system one.
+    The system path reads big results through cursor windows and crashed the app ("Couldn't read row N from
+    CursorWindow") when a sync wrote while the 11k-channel list was being read.
+11. **Nothing from the real provider is committed unscrubbed.** `testdata/real` is written only by
+    `scripts/capture-fixtures.sh`, which scrubs on the device (`Scrubber`) and refuses to pull if its leak
+    check fails. Never paste provider responses, hosts or stream URLs into fixtures, tests or docs.
+
+## Modules
+
+| Module | What it holds | Depends on |
+|---|---|---|
+| `:provider` | Pure Kotlin/JVM. `Provider` interface, `XtreamProvider`, lenient JSON readers, URL builders. | OkHttp, kotlinx.serialization |
+| `:data` | Room schema and DAOs, encrypted profile store, sync workers and scheduler, repositories. | `:provider` |
+| `:app` | Single activity, Hilt graph, Compose TV screens. | `:data` |
+| `:player` | The ExoPlayer instance, LoadControl, zap controller, preload gate, metrics. | `:data` |
+| `:baselineprofile` | Baseline Profile generator and Macrobenchmarks. | `:app` |
+
+Package root is `dev.iptiv`. Application id is `dev.iptiv`.
+
+## Conventions
+
+- **Xtream responses are untrusted in shape.** Every field goes through the helpers in `Lenient.kt`; mappers
+  return null for an entry with no usable id and the caller drops it. Any new field or endpoint gets a fixture
+  under `provider/src/test/resources/fixtures` with the messy variants (string, number, null, missing).
+- **Times** are stored in UTC (epoch seconds from the provider, epoch millis for our own timestamps) and
+  rendered in device local time. Catch-up URLs use the server's timezone from `server_info.timezone`.
+- **Sync stamp pattern:** each run upserts rows with its stamp, then prunes rows with an older stamp. Each
+  catalogue list is decoded as it downloads and written in one go, so screens re-read a table once per sync.
+  `CatalogueRepository.channels` ignores the stamp, so a sync that changes nothing emits nothing.
+- **SQL must run on SQLite 3.9** (minSdk 25): no `ON CONFLICT ... DO UPDATE`, no window functions.
+- **Refresh cadence:** every 10 minutes while the app is on screen (`SyncScheduler.runForegroundLoop`), every
+  15 minutes in the background (WorkManager's minimum period). All runs share one unique work name.
+- **Dependency versions** live only in `gradle/libs.versions.toml`. Check Google Maven / Maven Central for the
+  latest stable before adding or bumping; do not guess.
+- **Room schema:** destructive migration is allowed until the first real release, then migrations only.
+  Exported schemas live in `data/schemas`.
+- ViewModels use `@HiltViewModel` and are obtained with `viewModel()`.
+- Tunables (buffer thresholds, EPG window, refresh interval) are named constants now and become settings in
+  phase 4; never scatter magic numbers.
+
+## Build and run
+
+The toolchain is Homebrew `openjdk@21` and `android-commandlinetools`; `scripts/tv.sh` sets `JAVA_HOME` and
+`ANDROID_HOME` itself. For bare `./gradlew`, export `JAVA_HOME=/opt/homebrew/opt/openjdk@21`.
+
+```bash
+scripts/tv.sh connect <ip>     # once; the address is saved in .device (untracked)
+scripts/tv.sh info             # model, Fire OS version, hardware decoders
+scripts/tv.sh run              # build debug, install, launch
+scripts/tv.sh run release      # same with the R8 build (use this for any timing)
+scripts/tv.sh key KEYCODE_CHANNEL_UP   # keys the Fire remote does not have
+./gradlew :provider:test :data:testDebugUnitTest :player:testDebugUnitTest   # what CI runs
+scripts/capture-fixtures.sh    # refresh testdata/real from the provider (debug build, runs in the background)
+```
+
+## Tests
+
+- Hand-written fixtures (`provider/src/test/resources/fixtures`) cover the odd shapes we thought of.
+- `testdata/real` holds scrubbed samples of what the provider really sends: the first entries of each list
+  plus one entry of every distinct shape, and a slice of the guide. `RealDataTest` (`:provider`) runs the
+  parsers over them; `RealDataSyncTest` (`:data`) runs a whole refresh through the real HTTP client.
+  `manifest.json` records the totals and the capture time, which those tests use as "now".
+- GitHub Actions (`.github/workflows/ci.yml`) runs the unit tests and builds the debug app on every push.
+- There are no database or UI tests yet: DAO SQL and Compose screens are only checked on the device.
+
+Measure performance only on the release build on the real device. `tv.sh run release` also runs
+`cmd package compile -m speed`, because the Cube (API 28, not rooted) cannot use a Baseline Profile.
+`MUTE=1 scripts/tv.sh run` launches with the sound off. Timings are in logcat under the `BigClassic` tag:
+`first frame after Nms` (zap and start-up), `guide open after Nms`, `epg: N programmes, N KB, N ms`,
+and `key KEYCODE_…` for every remote button that reaches the app. The remote's layout, which buttons are
+reserved by Fire OS and what each does here is in `docs/remote.md`; keep it current when key handling changes.
+
+`scripts/shot.sh <name>` saves a screenshot of the UI on the debug build (PixelCopy in `DebugShot`); `adb
+screencap` is blank while hardware video plays.
+
+**Never run Gradle `connected…AndroidTest` tasks against the Cube without
+`-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`:** Gradle uninstalls the app afterwards, which
+deletes the saved sign-in. The Baseline Profile generator needs API 33+ or a rooted device, so not the Cube.
+
+## How the screens fit together
+
+- `TvShell` owns the one video surface. Full-screen viewing is `PlayerScreen`; everything else is `HomeScreen`,
+  one tab bar (TV Guide, Movies, Series, Search, Settings) with the live picture kept in the top-right corner.
+- Back climbs one level: details page, then tab content, then the tab bar, then live TV. Menu toggles Home.
+- Opening Home resets the guide to the channel being watched (`GuideViewModel.onOpened`, called from
+  `HomeScreen`). Switching tabs does not: the guide stays as it was left, and tabs never grab focus.
+- Colours and gradients live in `ui/theme/Theme.kt` only. Focus is always the amber plate (`FocusPlate`);
+  pink (`Hot`) means live or now; the selected-but-unfocused item wears the brand gradient outline.
+- The guide is `GuideGrid` (one Canvas) driven by `GuideState`; rows are loaded around focus by
+  `GuideViewModel` and held as parallel arrays (`RowData`). Logos for the Canvas come from `LogoCache`.
+- The guide is refreshed with `If-None-Match` / `If-Modified-Since`; an unchanged guide costs one small
+  request. `EpgIngestor` upserts under a new generation and prunes old rows only after a non-empty parse.
+
+## Measured on the Cube (release build, 13 Dec 2026)
+
+Cold start to first video frame about 1.2-1.3s; zap 690-820ms (H.264 1080p); guide open 95-130ms, 180-240ms
+the first time after launch; guide scrolling 99th percentile frame 19ms with no missed vsync; 36MB XMLTV
+(73k programmes kept) ingested in 15s in the background.
+
+## Not built yet
+
+Channel renumbering and reordering (`channel_number` table exists, nothing writes it). Tunneled playback is
+not enabled and has not been evaluated. Catch-up playback is wired (OK on a past programme of an archive
+channel) but has not been tested against the provider. `M3uProvider` does not exist; only the seam for it.
+
+## Acceptance targets
+
+Cold start to video under 2s with cache; zap to first frame under 1s; guide open under 200ms; programme details
+on focus within one frame; guide scrolling at a sustained 60fps; a 100MB XMLTV ingest with no OOM and no UI
+impact; fully usable from cache with the network down.
+
+## Phases
+
+1. Skeleton, DI, profile entry, Xtream client and parsing tests, Room schema, catalogue sync
+2. Player with TV remote behaviour, fast zapping, launch-to-last-channel, debug overlay
+3. EPG ingestion and the Canvas guide with preview
+4. Favourites, recents, search, settings, hidden categories
+5. VOD and series, baseline profiles, benchmarks, polish
+
+After each phase: build, install on the device, and give a short remote-control test checklist.

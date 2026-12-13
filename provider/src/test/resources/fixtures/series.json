@@ -1,0 +1,3 @@
+{"0":{"num":1,"name":"A Show","series_id":501,"cover":"http:\/\/img.example.test\/s.jpg","plot":"Things happen.","cast":"","rating":"8.1","last_modified":"1700000300","category_id":"60","backdrop_path":["http:\/\/img.example.test\/b.jpg"]},
+ "1":{"num":2,"name":"Sparse Show","series_id":"502","cover":"","plot":null,"rating":0,"last_modified":null,"category_ids":[61],"backdrop_path":""},
+ "2":{"num":3,"name":"No id"}}

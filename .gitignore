@@ -1,0 +1,16 @@
+.gradle/
+build/
+local.properties
+.device
+.kotlin/
+*.apk
+*.aab
+*.jks
+*.keystore
+.DS_Store
+.idea/
+captures/
+# Never commit provider credentials or real provider responses
+secrets/
+*.secret.*
+fixtures-private/

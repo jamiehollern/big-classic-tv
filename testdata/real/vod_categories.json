@@ -1,0 +1,132 @@
+[
+    {
+        "category_id": "89",
+        "category_name": "New Releases",
+        "parent_id": 0
+    },
+    {
+        "category_id": "173",
+        "category_name": "Action And Adventure",
+        "parent_id": 0
+    },
+    {
+        "category_id": "180",
+        "category_name": "Amazon Prime Originals",
+        "parent_id": 0
+    },
+    {
+        "category_id": "207",
+        "category_name": "Anime",
+        "parent_id": 0
+    },
+    {
+        "category_id": "176",
+        "category_name": "Comedy",
+        "parent_id": 0
+    },
+    {
+        "category_id": "174",
+        "category_name": "Crime And Mystery",
+        "parent_id": 0
+    },
+    {
+        "category_id": "197",
+        "category_name": "Christmas",
+        "parent_id": 0
+    },
+    {
+        "category_id": "179",
+        "category_name": "Disney+",
+        "parent_id": 0
+    },
+    {
+        "category_id": "186",
+        "category_name": "Documentary",
+        "parent_id": 0
+    },
+    {
+        "category_id": "181",
+        "category_name": "Drama",
+        "parent_id": 0
+    },
+    {
+        "category_id": "90",
+        "category_name": "Kids",
+        "parent_id": 0
+    },
+    {
+        "category_id": "183",
+        "category_name": "Horror",
+        "parent_id": 0
+    },
+    {
+        "category_id": "184",
+        "category_name": "Marvel And DC",
+        "parent_id": 0
+    },
+    {
+        "category_id": "177",
+        "category_name": "Netflix Originals",
+        "parent_id": 0
+    },
+    {
+        "category_id": "171",
+        "category_name": "Musicals",
+        "parent_id": 0
+    },
+    {
+        "category_id": "188",
+        "category_name": "Romance",
+        "parent_id": 0
+    },
+    {
+        "category_id": "185",
+        "category_name": "Sci-Fi And Fantasy",
+        "parent_id": 0
+    },
+    {
+        "category_id": "175",
+        "category_name": "Thriller",
+        "parent_id": 0
+    },
+    {
+        "category_id": "187",
+        "category_name": "War And Western",
+        "parent_id": 0
+    },
+    {
+        "category_id": "92",
+        "category_name": "Bollywood Movies",
+        "parent_id": 0
+    },
+    {
+        "category_id": "163",
+        "category_name": "Stand-Up Comedy",
+        "parent_id": 0
+    },
+    {
+        "category_id": "99",
+        "category_name": "Sporting Events",
+        "parent_id": 0
+    },
+    {
+        "category_id": "253",
+        "category_name": "AEW",
+        "parent_id": 0
+    },
+    {
+        "category_id": "172",
+        "category_name": "UFC",
+        "parent_id": 0
+    },
+    {
+        "category_id": "191",
+        "category_name": "WWE",
+        "parent_id": 0
+    },
+    {
+        "category_id": "190",
+        "category_name": "Live Concerts",
+        "parent_id": 0
+    }
+]

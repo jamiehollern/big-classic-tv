@@ -1,0 +1,667 @@
+[
+    {
+        "category_id": "78",
+        "category_name": "UK ~ Entertainment ",
+        "parent_id": 0
+    },
+    {
+        "category_id": "2",
+        "category_name": "UK ~ Regionals",
+        "parent_id": 0
+    },
+    {
+        "category_id": "3",
+        "category_name": "UK ~ Plus One",
+        "parent_id": 0
+    },
+    {
+        "category_id": "155",
+        "category_name": "UK ~ Christmas 2026",
+        "parent_id": 0
+    },
+    {
+        "category_id": "224",
+        "category_name": "UK ~ Scotland",
+        "parent_id": 0
+    },
+    {
+        "category_id": "4",
+        "category_name": "UK ~ Documentaries",
+        "parent_id": 0
+    },
+    {
+        "category_id": "38",
+        "category_name": "UK ~ SD Collection",
+        "parent_id": 0
+    },
+    {
+        "category_id": "30",
+        "category_name": "UK ~ Sky Movies",
+        "parent_id": 0
+    },
+    {
+        "category_id": "6",
+        "category_name": "UK ~ Movies",
+        "parent_id": 0
+    },
+    {
+        "category_id": "5",
+        "category_name": "UK ~ Kids",
+        "parent_id": 0
+    },
+    {
+        "category_id": "7",
+        "category_name": "UK ~ Music",
+        "parent_id": 0
+    },
+    {
+        "category_id": "168",
+        "category_name": "UK ~ BigFM Radio",
+        "parent_id": 0
+    },
+    {
+        "category_id": "8",
+        "category_name": "UK ~ News",
+        "parent_id": 0
+    },
+    {
+        "category_id": "81",
+        "category_name": "UK ~ Shopping",
+        "parent_id": 0
+    },
+    {
+        "category_id": "41",
+        "category_name": "UK ~ Indian",
+        "parent_id": 0
+    },
+    {
+        "category_id": "9",
+        "category_name": "UK ~ Sky Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "268",
+        "category_name": "UK ~ Sky Sports+",
+        "parent_id": 0
+    },
+    {
+        "category_id": "10",
+        "category_name": "UK ~ TNT Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "17",
+        "category_name": "UK ~ Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "16",
+        "category_name": "UK ~ Bookmaker's TV",
+        "parent_id": 0
+    },
+    {
+        "category_id": "259",
+        "category_name": "LIVE ~ ISLE OF MAN TT",
+        "parent_id": 0
+    },
+    {
+        "category_id": "309",
+        "category_name": "LIVE ~ EPL",
+        "parent_id": 0
+    },
+    {
+        "category_id": "13",
+        "category_name": "UK ~ EPL CLUBS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "267",
+        "category_name": "UK ~ EFL I FOLLOW",
+        "parent_id": 0
+    },
+    {
+        "category_id": "12",
+        "category_name": "UK ~ EFL CHAMPIONSHIP TEAMS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "265",
+        "category_name": "UK ~ EFL LEAGUE 1 TEAMS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "266",
+        "category_name": "UK ~ EFL LEAGUE 2 TEAMS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "257",
+        "category_name": "UK ~ National League",
+        "parent_id": 0
+    },
+    {
+        "category_id": "205",
+        "category_name": "UK ~ CUP FOOTBALL & FRIENDLIES",
+        "parent_id": 0
+    },
+    {
+        "category_id": "260",
+        "category_name": "LIVE ~ FRIENDLY BACK UPS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "11",
+        "category_name": "UK ~ Scottish Football",
+        "parent_id": 0
+    },
+    {
+        "category_id": "261",
+        "category_name": "UK ~ Scottish Football Clubs",
+        "parent_id": 0
+    },
+    {
+        "category_id": "167",
+        "category_name": "UK ~ LOI (RARELY WORK)",
+        "parent_id": 0
+    },
+    {
+        "category_id": "308",
+        "category_name": "LIVE~ Cymru Football",
+        "parent_id": 0
+    },
+    {
+        "category_id": "112",
+        "category_name": "LIVE ~ FA Player",
+        "parent_id": 0
+    },
+    {
+        "category_id": "269",
+        "category_name": "24/7 ~ TV Shows",
+        "parent_id": 0
+    },
+    {
+        "category_id": "157",
+        "category_name": "24/7 ~ Movies",
+        "parent_id": 0
+    },
+    {
+        "category_id": "270",
+        "category_name": "24/7 ~ Actors",
+        "parent_id": 0
+    },
+    {
+        "category_id": "271",
+        "category_name": "24/7 ~ Kids",
+        "parent_id": 0
+    },
+    {
+        "category_id": "201",
+        "category_name": "24/7 ~ Music & Stand Up",
+        "parent_id": 0
+    },
+    {
+        "category_id": "272",
+        "category_name": "24/7 ~ Sporting Replays",
+        "parent_id": 0
+    },
+    {
+        "category_id": "23",
+        "category_name": "US ~ Entertainment",
+        "parent_id": 0
+    },
+    {
+        "category_id": "170",
+        "category_name": "US ~ Locals",
+        "parent_id": 0
+    },
+    {
+        "category_id": "56",
+        "category_name": "US ~ Movies",
+        "parent_id": 0
+    },
+    {
+        "category_id": "83",
+        "category_name": "US ~ Documentaries",
+        "parent_id": 0
+    },
+    {
+        "category_id": "231",
+        "category_name": "US ~ Kids",
+        "parent_id": 0
+    },
+    {
+        "category_id": "79",
+        "category_name": "US ~ Music Choice",
+        "parent_id": 0
+    },
+    {
+        "category_id": "49",
+        "category_name": "US ~ News",
+        "parent_id": 0
+    },
+    {
+        "category_id": "57",
+        "category_name": "US ~ Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "54",
+        "category_name": "US ~ MLS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "46",
+        "category_name": "US ~ MLB",
+        "parent_id": 0
+    },
+    {
+        "category_id": "26",
+        "category_name": "US ~ FanDuel/Bally Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "43",
+        "category_name": "US ~ NBA",
+        "parent_id": 0
+    },
+    {
+        "category_id": "24",
+        "category_name": "US ~ NBC Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "204",
+        "category_name": "US ~ NCAA Basketball",
+        "parent_id": 0
+    },
+    {
+        "category_id": "47",
+        "category_name": "US ~ NFL",
+        "parent_id": 0
+    },
+    {
+        "category_id": "48",
+        "category_name": "US ~ NHL",
+        "parent_id": 0
+    },
+    {
+        "category_id": "14",
+        "category_name": "Live ~ PPV Special Events",
+        "parent_id": 0
+    },
+    {
+        "category_id": "110",
+        "category_name": "Live ~ PPV Supplier 1 (Times are US EASTERN TIME'S)",
+        "parent_id": 0
+    },
+    {
+        "category_id": "294",
+        "category_name": "Live ~ PPV Supplier 2",
+        "parent_id": 0
+    },
+    {
+        "category_id": "295",
+        "category_name": "Live ~ PPV Supplier 3",
+        "parent_id": 0
+    },
+    {
+        "category_id": "296",
+        "category_name": "Live ~ PPV Supplier 4",
+        "parent_id": 0
+    },
+    {
+        "category_id": "80",
+        "category_name": "LIVE ~ Extra Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "159",
+        "category_name": "LIVE ~ TRILLER TV",
+        "parent_id": 0
+    },
+    {
+        "category_id": "18",
+        "category_name": "Live ~ UFC & Combat Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "109",
+        "category_name": "Live ~ BBC Red Button",
+        "parent_id": 0
+    },
+    {
+        "category_id": "153",
+        "category_name": "Live ~ ESPN Plus",
+        "parent_id": 0
+    },
+    {
+        "category_id": "156",
+        "category_name": "Live ~ F1 Helmet Cams",
+        "parent_id": 0
+    },
+    {
+        "category_id": "252",
+        "category_name": "LIVE ~ GAA",
+        "parent_id": 0
+    },
+    {
+        "category_id": "299",
+        "category_name": "LIVE ~ Clubber TV",
+        "parent_id": 0
+    },
+    {
+        "category_id": "32",
+        "category_name": "Live ~ INT Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "113",
+        "category_name": "Live ~ Motorsport",
+        "parent_id": 0
+    },
+    {
+        "category_id": "255",
+        "category_name": "LIVE ~ AMAZON EVENTS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "15",
+        "category_name": "Live ~ BEIN Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "304",
+        "category_name": "LIVE ~ Coupang Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "35",
+        "category_name": "Live ~ DAZN Sports CA",
+        "parent_id": 0
+    },
+    {
+        "category_id": "273",
+        "category_name": "Live ~ Dazn UK",
+        "parent_id": 0
+    },
+    {
+        "category_id": "34",
+        "category_name": "Live ~ Eleven Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "302",
+        "category_name": "Live ~ France Ligue 1 ⚽️",
+        "parent_id": 0
+    },
+    {
+        "category_id": "305",
+        "category_name": "LIVE ~ HBO MAX UK",
+        "parent_id": 0
+    },
+    {
+        "category_id": "293",
+        "category_name": "LIVE ~ Hub Premier",
+        "parent_id": 0
+    },
+    {
+        "category_id": "301",
+        "category_name": "Live ~ La Liga",
+        "parent_id": 0
+    },
+    {
+        "category_id": "310",
+        "category_name": "LIVE ~ MonoMax",
+        "parent_id": 0
+    },
+    {
+        "category_id": "45",
+        "category_name": "Live ~ Now Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "33",
+        "category_name": "Live ~NRL & Rugby Pass",
+        "parent_id": 0
+    },
+    {
+        "category_id": "76",
+        "category_name": "Live ~ Peacock",
+        "parent_id": 0
+    },
+    {
+        "category_id": "42",
+        "category_name": "Live ~ Rush Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "300",
+        "category_name": "Live ~ Serie A",
+        "parent_id": 0
+    },
+    {
+        "category_id": "262",
+        "category_name": "LIVE ~ Setanta",
+        "parent_id": 0
+    },
+    {
+        "category_id": "311",
+        "category_name": "LIVE ~ Sportsnet",
+        "parent_id": 0
+    },
+    {
+        "category_id": "297",
+        "category_name": "Live ~ Stan Sports AU",
+        "parent_id": 0
+    },
+    {
+        "category_id": "53",
+        "category_name": "Live ~ Super Sports",
+        "parent_id": 0
+    },
+    {
+        "category_id": "122",
+        "category_name": "Live ~ WWE",
+        "parent_id": 0
+    },
+    {
+        "category_id": "39",
+        "category_name": "Live ~ AFL",
+        "parent_id": 0
+    },
+    {
+        "category_id": "117",
+        "category_name": "INT ~ Africa",
+        "parent_id": 0
+    },
+    {
+        "category_id": "108",
+        "category_name": "INT ~ Arab",
+        "parent_id": 0
+    },
+    {
+        "category_id": "77",
+        "category_name": "INT ~ Australia",
+        "parent_id": 0
+    },
+    {
+        "category_id": "215",
+        "category_name": "INT ~ Brazil",
+        "parent_id": 0
+    },
+    {
+        "category_id": "124",
+        "category_name": "INT ~ Canada",
+        "parent_id": 0
+    },
+    {
+        "category_id": "82",
+        "category_name": "INT ~ France",
+        "parent_id": 0
+    },
+    {
+        "category_id": "244",
+        "category_name": "INT ~ Germany",
+        "parent_id": 0
+    },
+    {
+        "category_id": "243",
+        "category_name": "INT ~ Greece",
+        "parent_id": 0
+    },
+    {
+        "category_id": "121",
+        "category_name": "INT ~ India",
+        "parent_id": 0
+    },
+    {
+        "category_id": "50",
+        "category_name": "INT ~ Irish",
+        "parent_id": 0
+    },
+    {
+        "category_id": "194",
+        "category_name": "INT ~ Italy",
+        "parent_id": 0
+    },
+    {
+        "category_id": "111",
+        "category_name": "INT ~ Latino",
+        "parent_id": 0
+    },
+    {
+        "category_id": "75",
+        "category_name": "INT ~ Mexico",
+        "parent_id": 0
+    },
+    {
+        "category_id": "84",
+        "category_name": "INT ~ Netherlands",
+        "parent_id": 0
+    },
+    {
+        "category_id": "125",
+        "category_name": "INT ~ Pakistani  ",
+        "parent_id": 0
+    },
+    {
+        "category_id": "127",
+        "category_name": "INT ~ Poland",
+        "parent_id": 0
+    },
+    {
+        "category_id": "116",
+        "category_name": "INT ~ Portugal",
+        "parent_id": 0
+    },
+    {
+        "category_id": "115",
+        "category_name": "INT ~ Romania",
+        "parent_id": 0
+    },
+    {
+        "category_id": "236",
+        "category_name": "INT ~ South African",
+        "parent_id": 0
+    },
+    {
+        "category_id": "119",
+        "category_name": "INT ~ Spain",
+        "parent_id": 0
+    },
+    {
+        "category_id": "36",
+        "category_name": "INT ~ Turkey",
+        "parent_id": 0
+    },
+    {
+        "category_id": "52",
+        "category_name": "INT ~ EX-YU",
+        "parent_id": 0
+    },
+    {
+        "category_id": "277",
+        "category_name": "INT TEST ~ AUSTRALIA",
+        "parent_id": 0
+    },
+    {
+        "category_id": "291",
+        "category_name": "INT TEST ~ BRAZIL",
+        "parent_id": 0
+    },
+    {
+        "category_id": "283",
+        "category_name": "INT TEST ~ CANADIAN",
+        "parent_id": 0
+    },
+    {
+        "category_id": "282",
+        "category_name": "INT TEST ~ FRENCH",
+        "parent_id": 0
+    },
+    {
+        "category_id": "280",
+        "category_name": "INT TEST ~ GERMAN",
+        "parent_id": 0
+    },
+    {
+        "category_id": "281",
+        "category_name": "INT TEST ~ GREEK",
+        "parent_id": 0
+    },
+    {
+        "category_id": "287",
+        "category_name": "INT TEST ~ INDIAN",
+        "parent_id": 0
+    },
+    {
+        "category_id": "279",
+        "category_name": "INT TEST ~ ITALIAN",
+        "parent_id": 0
+    },
+    {
+        "category_id": "289",
+        "category_name": "INT TEST ~ LATINO",
+        "parent_id": 0
+    },
+    {
+        "category_id": "290",
+        "category_name": "INT TEST ~ MEXICO",
+        "parent_id": 0
+    },
+    {
+        "category_id": "286",
+        "category_name": "INT TEST ~ NETHERLANDS",
+        "parent_id": 0
+    },
+    {
+        "category_id": "284",
+        "category_name": "INT TEST ~ PAKISTAN",
+        "parent_id": 0
+    },
+    {
+        "category_id": "278",
+        "category_name": "INT TEST ~ POLAND",
+        "parent_id": 0
+    },
+    {
+        "category_id": "288",
+        "category_name": "INT TEST ~ PORTUGUESE",
+        "parent_id": 0
+    },
+    {
+        "category_id": "285",
+        "category_name": "INT TEST ~ ROMANIA",
+        "parent_id": 0
+    },
+    {
+        "category_id": "292",
+        "category_name": "INT TEST ~ TURKEY",
+        "parent_id": 0
+    },
+    {
+        "category_id": "19",
+        "category_name": "NutFlix ~ XXX",
+        "parent_id": 0
+    }
+]

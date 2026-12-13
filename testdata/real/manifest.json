@@ -1,0 +1,21 @@
+{
+    "captured_at": 1797159501,
+    "get_live_streams.shape": "array",
+    "get_live_streams.total": 11321,
+    "get_live_streams.kept": 65,
+    "get_vod_streams.shape": "array",
+    "get_vod_streams.total": 19833,
+    "get_vod_streams.kept": 64,
+    "get_series.shape": "array",
+    "get_series.total": 4488,
+    "get_series.kept": 90,
+    "xmltv.etag": true,
+    "xmltv.last_modified": true,
+    "xmltv.gzip": false,
+    "xmltv.channels_total": 3710,
+    "xmltv.programmes_total": 112186,
+    "xmltv.channels_kept": 34,
+    "xmltv.channels_unmatched_kept": 5,
+    "xmltv.programmes_kept": 1314,
+    "leak_check": "passed"
+}
