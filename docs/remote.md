@@ -30,9 +30,11 @@ reading `adb logcat -s BigClassic` (every button that reaches the app is logged 
 The first press holds the picture and moves the position at 1×; each further press of the same
 button is the next speed (2×, 4×, 10×), and the other button turns round at 1×. The bar shows the
 speed and the position as it moves (on live TV, the time of day and how far behind live). Play/Pause
-or Select watches from there, Back cancels, and reaching either end plays from that end. The picture
-does not move while searching: a transport stream cannot be played backwards or fast with hardware
-decoding. In movies, recordings and catch-up, Left and Right still skip 10 seconds.
+or Select watches from there, Back cancels and returns to where the picture was, and reaching either
+end plays from that end. A transport stream cannot be played backwards or fast with hardware decoding,
+so on live TV and recordings the picture follows the search as stills, about three a second. Movies,
+series and catch-up hold the picture instead: each still would be another request to the provider.
+In movies, recordings and catch-up, Left and Right still skip 10 seconds.
 
 ## What is free to use
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -19,6 +20,7 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -109,6 +111,17 @@ class PlayerEngine @Inject constructor(
     private var scanBaseMs = 0L
     private var scanBaseAt = 0L
     private var scanWasPaused = false
+    private var scanWasShifted = false
+    /** Where the picture was when the search began, to go back to if it is cancelled. */
+    private var scanOriginMs = 0L
+    /** True once the search has put a still on screen, so the picture is no longer where it was. */
+    private var stillShown = false
+    /** A still has been asked for and its frame has not been drawn yet. */
+    private var stillPending = false
+    private var stillAtMs = 0L
+    private var stillRequestedAt = 0L
+    private var stillsDrawn = 0
+    private var scanStartedAt = 0L
     private var firstFrame = false
 
     /** Opens DNS, TCP and TLS to the provider ahead of the first request. [origin] has no credentials. */
@@ -340,7 +353,8 @@ class PlayerEngine @Inject constructor(
      * Rewind ([direction] -1) or fast forward (+1). The picture is held and the position moves
      * at 1x; each further call in the same direction is the next of [SCAN_SPEEDS], and a call
      * in the other direction turns round at 1x. [endScan] plays from wherever it has got to.
-     * A raw transport stream can't be played backwards or fast, so the picture does not follow.
+     * A raw transport stream can't be played backwards or fast, so the picture follows as a
+     * run of stills, and only for what is on this device (live TV and recordings).
      */
     fun scan(direction: Int) {
         val current = _scanSpeed.value
@@ -349,7 +363,14 @@ class PlayerEngine @Inject constructor(
             // Watching live, there is nothing ahead to fast forward into.
             if (live && direction > 0 && !shifted) return
             scanBaseMs = if (live) playheadMs() else positionMs()
+            scanOriginMs = scanBaseMs
+            stillAtMs = scanBaseMs
+            stillShown = false
+            stillPending = false
+            stillsDrawn = 0
+            scanStartedAt = SystemClock.elapsedRealtime()
             scanWasPaused = !player.playWhenReady
+            scanWasShifted = shifted
             if (live) shifted = true
             player.playWhenReady = false
         } else {
@@ -367,12 +388,24 @@ class PlayerEngine @Inject constructor(
         if (_scanSpeed.value == 0) return
         val bounds = scanBounds()
         val target = scanTargetMs()
+        val moved = stillShown
+        if (moved) Log.i("BigClassic", "search: $stillsDrawn stills in ${SystemClock.elapsedRealtime() - scanStartedAt}ms")
         clearScan()
+        val buffer = if (live) buffer else null
         if (!play || bounds == null) {
+            // Stills moved the picture: put it back where it was.
+            if (moved) when {
+                !live -> player.seekTo(scanOriginMs)
+                buffer == null -> Unit
+                !scanWasShifted -> goLive()
+                else -> {
+                    startOffset = buffer.offsetAt(scanOriginMs.coerceAtLeast(buffer.oldestMs()))
+                    start()
+                }
+            }
             player.playWhenReady = !scanWasPaused
             return
         }
-        val buffer = if (live) buffer else null
         when {
             !live -> {
                 player.seekTo(target)
@@ -409,6 +442,39 @@ class PlayerEngine @Inject constructor(
     private fun clearScan() {
         events.removeCallbacks(scanTick)
         _scanSpeed.value = 0
+        if (stillShown) player.setSeekParameters(SeekParameters.DEFAULT)
+        stillShown = false
+        stillPending = false
+    }
+
+    /** Stills cost a request each, so only what is already on this device gets them: never a second network stream. */
+    private val stillsAllowed: Boolean get() = if (live) buffer != null else url?.startsWith("file:") == true
+
+    /**
+     * Puts the frame at [target] on screen without playing. One at a time: the next is asked
+     * for only once the last has been drawn, so a slow decoder just means fewer stills.
+     */
+    private fun showStill(target: Long) {
+        if (!stillsAllowed) return
+        val now = SystemClock.elapsedRealtime()
+        if (stillPending && now - stillRequestedAt < STILL_TIMEOUT_MS) return
+        if (now - stillRequestedAt < STILL_EVERY_MS) return
+        if (kotlin.math.abs(target - stillAtMs) < STILL_MIN_MOVE_MS) return
+        stillPending = true
+        stillShown = true
+        stillAtMs = target
+        stillRequestedAt = now
+        val buffer = if (live) buffer else null
+        if (buffer != null) {
+            val offset = buffer.offsetAt(target)
+            startMarkMs = buffer.timeAt(offset)
+            player.setMediaItem(MediaItem.fromUri("${TimeshiftDataSource.SCHEME}://live/${++items}.ts?offset=$offset"))
+            player.prepare()
+        } else {
+            // The nearest keyframe is close enough for a still and much quicker to reach.
+            player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            player.seekTo(target)
+        }
     }
 
     /** A search that reaches either end plays from there. */
@@ -419,7 +485,10 @@ class PlayerEngine @Inject constructor(
             val bounds = scanBounds() ?: return endScan(play = false)
             val target = scanTargetMs()
             if ((speed < 0 && target <= bounds.first) || (speed > 0 && target >= bounds.last)) endScan(play = true)
-            else events.postDelayed(this, SCAN_TICK_MS)
+            else {
+                showStill(target)
+                events.postDelayed(this, SCAN_TICK_MS)
+            }
         }
     }
 
@@ -547,6 +616,11 @@ class PlayerEngine @Inject constructor(
 
     private val listener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            if (_scanSpeed.value != 0) {
+                stillPending = false
+                stillsDrawn++
+                return
+            }
             if (firstFrame) return
             firstFrame = true
             val elapsed = SystemClock.elapsedRealtime() - startedAt
@@ -555,6 +629,8 @@ class PlayerEngine @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // Stills during a search load and stop over and over; none of that is news for the screen.
+            if (_scanSpeed.value != 0) return
             when (playbackState) {
                 Player.STATE_READY -> {
                     val hasVideo = player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
@@ -615,7 +691,12 @@ class PlayerEngine @Inject constructor(
         const val BUFFER_STALL_MS = 2_000L
         /** Rewind and fast forward speeds, in times real time; each press is the next one. */
         val SCAN_SPEEDS = listOf(1, 2, 4, 10)
-        const val SCAN_TICK_MS = 200L
+        const val SCAN_TICK_MS = 50L
+        /** Stills during a search: no more often than this, and only once the position has moved this far. */
+        const val STILL_EVERY_MS = 150L
+        const val STILL_MIN_MOVE_MS = 1_000L
+        /** A still that has not been drawn by now is given up on and the next one asked for. */
+        const val STILL_TIMEOUT_MS = 1_500L
         /** Seeking never lands closer to the end of a video than this. */
         const val VIDEO_END_MARGIN_MS = 2_000L
         /** The buffer used for recording when live pause is off or nothing is on screen: two segments. */

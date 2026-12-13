@@ -149,8 +149,11 @@ Live TV is saved to `cacheDir/timeshift` as it downloads (16 MB segment files, o
 Settings, default 2 GB, or when under 400 MB of disk is free). The player reads `timeshift://` URIs through
 `TimeshiftDataSource`. A raw transport stream cannot be seeked, so rewind and fast forward restart the player
 at a byte offset looked up by arrival time; that takes about as long as a zap. So Rewind and Fast forward
-are a search (`PlayerEngine.scan`): the picture is held, the position on the bar moves at 1×, 2×, 4× or 10×
-(one step per press), and Play or OK restarts the player there. Video uses the same search. Changing channel deletes the
+are a search (`PlayerEngine.scan`): the position on the bar moves at 1×, 2×, 4× or 10× (one step per
+press), and Play or OK restarts the player there. While it moves, the paused player is restarted at the new
+offset to show a still, the next one only after the last was drawn (logged as `search: N stills in Nms`;
+about 3 a second on the Cube). Video uses the same search, with stills only for local files (recordings):
+never for anything that would cost a request to the provider. Changing channel deletes the
 buffer. Setting the limit to Off plays straight from the network, as before. Measured with the buffer on:
 zap 530-800ms, the same as without it.
 
