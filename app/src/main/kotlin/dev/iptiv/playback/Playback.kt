@@ -88,6 +88,7 @@ class Playback @Inject constructor(
             }
         }
         scope.launch { engine.state.collect { Log.i(TAG, "state ${it::class.simpleName}") } }
+        scope.launch { settings.timeshiftMb.flow.collect { engine.timeshiftMaxBytes = it * 1024L * 1024L } }
         scope.launch {
             channels.collect { list ->
                 val id = liveId

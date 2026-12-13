@@ -25,7 +25,8 @@ local-network access for an adb daemon started from the PhpStorm/Claude session.
    from per-programme composables, lazy lists or RecyclerView.
 6. **One long-lived ExoPlayer.** Swap MediaItems; never rebuild the player. Hardware decoding only: do not add
    FFmpeg or other software decoder extensions.
-7. **Never exceed the provider's `max_connections`.** Adjacent-channel preloading runs only when it is above 1,
+7. **Never exceed the provider's `max_connections`.** With live pause on, the one live connection belongs to
+   `LiveBuffer` (`:player/timeshift`); the player reads the saved stream from disk and opens nothing itself. Adjacent-channel preloading runs only when it is above 1,
    and preloads are released immediately on zap. The guide preview is the same player, not a second stream.
 8. **Parse big responses as streams.** Catalogue JSON is decoded while it downloads; XMLTV is parsed with
    XmlPullParser while it downloads. Never read a whole response into memory.
@@ -129,8 +130,19 @@ Cold start to first video frame about 1.2-1.3s; zap 690-820ms (H.264 1080p); gui
 the first time after launch; guide scrolling 99th percentile frame 19ms with no missed vsync; 36MB XMLTV
 (73k programmes kept) ingested in 15s in the background.
 
+## Live pause and rewind
+
+Live TV is saved to `cacheDir/timeshift` as it downloads (16 MB segment files, oldest deleted at the limit in
+Settings, default 2 GB, or when under 400 MB of disk is free). The player reads `timeshift://` URIs through
+`TimeshiftDataSource`. A raw transport stream cannot be seeked, so rewind and fast forward restart the player
+at a byte offset looked up by arrival time; that takes about as long as a zap. Changing channel deletes the
+buffer. Setting the limit to Off plays straight from the network, as before. Measured with the buffer on:
+zap 530-800ms, the same as without it.
+
 ## Not built yet
 
+Recording (agreed scope: record what is being watched, and scheduled recordings while the TV is idle,
+because the account allows one stream). 
 Channel renumbering and reordering (`channel_number` table exists, nothing writes it). Tunneled playback is
 not enabled and has not been evaluated. Catch-up playback is wired (OK on a past programme of an archive
 channel) but has not been tested against the provider. `M3uProvider` does not exist; only the seam for it.

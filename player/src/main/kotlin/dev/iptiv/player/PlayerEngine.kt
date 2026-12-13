@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -22,6 +23,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import dagger.Lazy
+import dev.iptiv.player.timeshift.LiveBuffer
+import dev.iptiv.player.timeshift.RoutingDataSource
+import dev.iptiv.player.timeshift.TimeshiftDataSource
+import java.io.File
+import java.io.InputStream
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,8 +64,25 @@ class PlayerEngine @Inject constructor(
 
     val player: ExoPlayer by lazy(LazyThreadSafetyMode.NONE) { build() }
 
+    /**
+     * Disk the live pause buffer may use, in bytes. 0 turns it off, and live TV then
+     * plays straight from the network with no pause or rewind. Read on each channel change.
+     */
+    var timeshiftMaxBytes = 0L
+
     private var url: String? = null
     private var live = true
+    private var buffer: LiveBuffer? = null
+    private var buffers = 0
+    private var items = 0
+    /** Where the next start reads the buffer from; -1 means the live edge. */
+    private var startOffset = -1L
+    /** When the data at the start of the current item arrived. */
+    private var startMarkMs = 0L
+    /** True once the viewer has paused or rewound: playback is deliberately behind live. */
+    private var shifted = false
+    /** How far playback normally trails the download when watching live. */
+    private var naturalLagMs = 0L
     private var resumeAtMs = 0L
     private var failures = 0
     private var startedAt = 0L
@@ -85,12 +108,29 @@ class PlayerEngine @Inject constructor(
         failures = 0
         _stats.update { it.copy(zapMs = null, droppedFrames = 0, failures = 0) }
         _state.value = PlaybackState.Loading
+        closeBuffer()
+        if (live && timeshiftMaxBytes > 0) {
+            buffer = LiveBuffer(
+                dir = File(timeshiftDir, (++buffers).toString()),
+                maxBytes = timeshiftMaxBytes,
+                source = HttpSource(streamClient, url),
+            ).also { it.start() }
+        }
         start()
+    }
+
+    private fun closeBuffer() {
+        buffer?.close()
+        buffer = null
+        shifted = false
+        startOffset = -1
+        naturalLagMs = 0
     }
 
     fun stop() {
         handler.removeCallbacksAndMessages(null)
         url = null
+        closeBuffer()
         player.stop()
         player.clearMediaItems()
         _state.value = PlaybackState.Idle
@@ -107,11 +147,60 @@ class PlayerEngine @Inject constructor(
     val isPaused: Boolean get() = !player.playWhenReady
 
     fun togglePause() {
-        if (!live) player.playWhenReady = !player.playWhenReady
+        if (live && buffer == null) return
+        if (live && player.playWhenReady) shifted = true
+        player.playWhenReady = !player.playWhenReady
+    }
+
+    /** True when live TV can be paused and rewound. */
+    val canTimeshift: Boolean get() = live && buffer != null
+
+    /** True while live TV is paused or playing from behind the live edge. */
+    val isTimeshifted: Boolean get() = live && buffer != null && shifted
+
+    /** When what is on screen was broadcast, in wall-clock milliseconds. */
+    private fun playheadMs(): Long = startMarkMs + player.currentPosition.coerceAtLeast(0)
+
+    /** The paused or rewound live picture, for the on-screen bar. Null when live TV can't be rewound. */
+    fun liveTimeline(): LiveTimeline? {
+        val buffer = buffer ?: return null
+        if (!live) return null
+        val liveMs = buffer.liveMs()
+        val raw = playheadMs().coerceAtMost(liveMs)
+        if (!shifted && player.isPlaying) naturalLagMs = liveMs - raw
+        // The provider sends a few seconds ahead, so even live playback trails the download.
+        // That gap is not the viewer's doing and is left out of what they are shown.
+        val playMs = (raw + naturalLagMs).coerceAtMost(liveMs)
+        return LiveTimeline(
+            startMs = buffer.oldestMs(),
+            playMs = playMs,
+            liveMs = liveMs,
+            behindMs = if (shifted) liveMs - playMs else 0,
+            paused = !player.playWhenReady,
+        )
+    }
+
+    /** Back to the live edge after pausing or rewinding. */
+    fun goLive() {
+        if (buffer == null || !live) return
+        shifted = false
+        startOffset = -1
+        start()
+    }
+
+    private fun seekLiveBy(deltaMs: Long) {
+        val buffer = buffer ?: return
+        if (deltaMs > 0 && !shifted) return
+        val target = playheadMs() + deltaMs
+        if (deltaMs > 0 && target >= buffer.liveMs() - naturalLagMs - LIVE_EDGE_SNAP_MS) return goLive()
+        shifted = true
+        startOffset = buffer.offsetAt(target.coerceAtLeast(buffer.oldestMs()))
+        start()
     }
 
     fun seekBy(deltaMs: Long) {
-        if (live || !player.isCurrentMediaItemSeekable) return
+        if (live) return seekLiveBy(deltaMs)
+        if (!player.isCurrentMediaItemSeekable) return
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0)
         player.seekTo(if (durationMs() > 0) target.coerceAtMost(durationMs() - 2_000) else target)
     }
@@ -125,7 +214,18 @@ class PlayerEngine @Inject constructor(
         handler.removeCallbacksAndMessages(null)
         startedAt = SystemClock.elapsedRealtime()
         firstFrame = false
-        if (live || resumeAtMs <= 0) player.setMediaItem(MediaItem.fromUri(url))
+        val buffer = buffer
+        if (buffer != null) {
+            // The live edge is a moment back from the newest byte, so there is data to start on at once.
+            val offset = when {
+                startOffset >= 0 -> startOffset
+                !buffer.hasData -> 0L
+                else -> buffer.offsetAt(buffer.liveMs() - LIVE_EDGE_BACKOFF_MS)
+            }
+            startOffset = -1
+            startMarkMs = buffer.timeAt(offset)
+            player.setMediaItem(MediaItem.fromUri("${TimeshiftDataSource.SCHEME}://live/${++items}.ts?offset=$offset"))
+        } else if (live || resumeAtMs <= 0) player.setMediaItem(MediaItem.fromUri(url))
         else player.setMediaItem(MediaItem.fromUri(url), resumeAtMs)
         player.prepare()
         player.playWhenReady = true
@@ -133,10 +233,20 @@ class PlayerEngine @Inject constructor(
         handler.postDelayed({ fail("The channel isn't responding") }, timeout)
     }
 
-    private fun fail(reason: String) {
+    private fun fail(why: String) {
         if (url == null) return
+        var reason = why
         handler.removeCallbacksAndMessages(null)
         if (!live) resumeAtMs = player.currentPosition.coerceAtLeast(resumeAtMs)
+        buffer?.let { buffer ->
+            // Paused or rewound: carry on from the same moment, or the oldest still kept.
+            if (shifted) startOffset = buffer.offsetAt(playheadMs())
+            // Nothing arriving means the connection is the problem, not the player.
+            if (buffer.stalledMs() > BUFFER_STALL_MS) {
+                buffer.lastError?.let { reason = it }
+                buffer.reconnect()
+            }
+        }
         player.stop()
         _state.value =
             if (retry.isFast(failures)) PlaybackState.Retrying(failures + 1, reason) else PlaybackState.Failed(reason)
@@ -153,9 +263,8 @@ class PlayerEngine @Inject constructor(
     }
 
     private fun build(): ExoPlayer {
-        val http = httpClient.get().newBuilder()
-            .readTimeout(config.readTimeoutMs, TimeUnit.MILLISECONDS)
-            .build()
+        val network = OkHttpDataSource.Factory(streamClient)
+        val sources = DataSource.Factory { RoutingDataSource(network.createDataSource(), TimeshiftDataSource { buffer }) }
         val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
             // Start on the first decodable frame instead of waiting for a full keyframe.
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
@@ -174,7 +283,7 @@ class PlayerEngine @Inject constructor(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         return ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources, extractors))
             .setLoadControl(loadControl)
             .setAudioAttributes(audio, true)
             .build()
@@ -182,6 +291,38 @@ class PlayerEngine @Inject constructor(
                 it.addListener(listener)
                 it.addAnalyticsListener(analytics)
             }
+    }
+
+    private val streamClient: OkHttpClient by lazy(LazyThreadSafetyMode.NONE) {
+        httpClient.get().newBuilder().readTimeout(config.readTimeoutMs, TimeUnit.MILLISECONDS).build()
+    }
+
+    /** Buffers left behind by a crash are removed the first time the directory is used. */
+    private val timeshiftDir: File by lazy(LazyThreadSafetyMode.NONE) {
+        File(context.cacheDir, "timeshift").also { dir ->
+            val stale = File(context.cacheDir, "timeshift-stale-${System.nanoTime()}")
+            if (dir.exists() && dir.renameTo(stale)) Thread { stale.deleteRecursively() }.start()
+        }
+    }
+
+    /** The provider's stream for the live buffer. Its errors never carry the URL. */
+    private class HttpSource(private val client: OkHttpClient, private val url: String) : LiveBuffer.Source {
+        @Volatile private var call: Call? = null
+
+        override fun open(): InputStream {
+            val call = client.newCall(Request.Builder().url(url).build()).also { this.call = it }
+            val response = call.execute()
+            if (!response.isSuccessful) {
+                val code = response.code
+                response.close()
+                throw LiveBuffer.SourceException("The provider refused the stream (HTTP $code)")
+            }
+            return response.body.byteStream()
+        }
+
+        override fun cancel() {
+            call?.cancel()
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -245,6 +386,13 @@ class PlayerEngine @Inject constructor(
 
         override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) =
             _stats.update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
+    }
+
+    private companion object {
+        const val LIVE_EDGE_BACKOFF_MS = 600L
+        /** Fast-forwarding to within this of live just goes live. */
+        const val LIVE_EDGE_SNAP_MS = 5_000L
+        const val BUFFER_STALL_MS = 2_000L
     }
 
     /** A message for the screen. Built from error codes only, so it can never contain a URL. */

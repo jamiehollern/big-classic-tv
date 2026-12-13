@@ -1,6 +1,10 @@
 package dev.iptiv.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,6 +163,71 @@ fun TransportBar(playing: NowPlaying, engine: PlayerEngine, modifier: Modifier =
                 color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+}
+
+/**
+ * Paused or rewound live TV. The full bar shows while paused and for a few seconds after
+ * a key; in between, a small label keeps saying how far behind live the picture is.
+ *
+ * @param nudge changes whenever a pause or seek key is pressed.
+ */
+@Composable
+fun BoxScope.LiveShiftOverlay(engine: PlayerEngine, nudge: Int, channelName: String?, onBarVisible: (Boolean) -> Unit) {
+    var timeline by remember { mutableStateOf(engine.liveTimeline()) }
+    var recent by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            timeline = engine.liveTimeline()
+            delay(500)
+        }
+    }
+    LaunchedEffect(nudge) {
+        if (nudge == 0) return@LaunchedEffect
+        timeline = engine.liveTimeline()
+        recent = true
+        delay(4_500)
+        recent = false
+    }
+    val line = timeline
+    val shifted = line != null && (line.paused || engine.isTimeshifted)
+    val bar = line != null && (line.paused || recent)
+    LaunchedEffect(bar) { onBarVisible(bar) }
+    if (line == null) return
+
+    AnimatedVisibility(bar, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        Column(
+            Modifier.fillMaxWidth().background(IptivBrushes.Scrim)
+                .padding(start = 56.dp, end = 56.dp, top = 72.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                channelName.orEmpty(), color = IptivColors.Text, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                when {
+                    line.paused -> Badge("PAUSED", IptivColors.Cool)
+                    shifted -> Badge("${Formats.duration(line.behindMs)} BEHIND", IptivColors.Accent)
+                    else -> Badge("LIVE", IptivColors.Hot)
+                }
+                Text(Formats.time(line.startMs / 1000), color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium)
+                val span = (line.liveMs - line.startMs).coerceAtLeast(1)
+                ProgressLine((line.playMs - line.startMs).toFloat() / span, Modifier.weight(1f))
+                Text("Live ${Formats.time(line.liveMs / 1000)}", color = IptivColors.TextDim, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                if (shifted) "Play/Pause  ·  Rewind  ·  Fast forward  ·  Back for live"
+                else "Play/Pause to pause  ·  Rewind to go back",
+                color = IptivColors.TextFaint, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+    if (shifted && !bar) {
+        Badge(
+            "${Formats.duration(line.behindMs)} BEHIND LIVE", IptivColors.Accent,
+            Modifier.align(Alignment.TopEnd).padding(40.dp),
+        )
     }
 }
 

@@ -57,6 +57,11 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     /** Media buffered before the first frame. Lower zaps faster; higher is steadier. */
     val startBufferMs = IntSetting("start_buffer_ms", 400, listOf(200, 300, 400, 500, 750, 1000, 2000))
     val rebufferMs = IntSetting("rebuffer_ms", 2000, listOf(1000, 2000, 3000, 5000))
+    /**
+     * Megabytes of storage live TV may use so it can be paused and rewound; 0 is off.
+     * HD is very roughly 40 MB a minute, so 2048 is around 50 minutes.
+     */
+    val timeshiftMb = IntSetting("timeshift_mb", 2048, listOf(0, 512, 1024, 2048, 4096))
     val debugOverlay = BoolSetting("debug_overlay", false)
 
     data class LastChannel(val streamId: Long, val lineupKey: String?)

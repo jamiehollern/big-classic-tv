@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
  * the remote handling and everything that appears on top of the picture.
  *
  *  Live:   Up/Down or CH+/CH- zap · OK banner · Back previous channel, twice for the guide
+ *          Play/Pause pause · Rewind/Fast forward move through the live buffer · Back returns to live
  *          Left/Right channel list · Menu, Guide or long OK guide · digits direct entry
  *  Video:  Left/Right seek · OK pause · Back returns to where it was started from
  *  Both:   long Play/Pause toggles the debug overlay
@@ -52,6 +53,8 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
     var bannerNudge by remember { mutableIntStateOf(0) }
     var transportNudge by remember { mutableIntStateOf(0) }
     var transportVisible by remember { mutableStateOf(false) }
+    var shiftNudge by remember { mutableIntStateOf(0) }
+    var shiftBarVisible by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keys = remember { KeyMemory() }
 
@@ -138,14 +141,35 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN ->
                 if (down) playback.zap(-1, held = event.repeatCount > 0)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (first) listOpen = true
+            // Held keys repeat many times a second; every few repeats is a comfortable pace.
+            KeyEvent.KEYCODE_MEDIA_REWIND -> if (down && event.repeatCount % SEEK_EVERY_REPEATS == 0) {
+                vm.engine.seekBy(-LIVE_REWIND_MS)
+                shiftNudge++
+            }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down && event.repeatCount % SEEK_EVERY_REPEATS == 0) {
+                vm.engine.seekBy(LIVE_FORWARD_MS)
+                shiftNudge++
+            }
             KeyEvent.KEYCODE_BACK -> if (!down) {
+                // Paused or rewound: Back means "take me back to live".
+                if (vm.engine.isTimeshifted) {
+                    vm.engine.goLive()
+                    shiftNudge++
+                    return true
+                }
                 val now = event.eventTime
                 val again = now - keys.lastBackAt < DOUBLE_BACK_MS
                 keys.lastBackAt = now
                 // From the banner, or pressed twice quickly, Back leaves for the guide.
                 if (bannerVisible || again || !playback.previous()) onOpenHome()
             }
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (!down) keys.longPlay = false
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (!down) {
+                if (!keys.longPlay) {
+                    vm.engine.togglePause()
+                    shiftNudge++
+                }
+                keys.longPlay = false
+            }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (first) vm.onDigit(code - KeyEvent.KEYCODE_0)
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 ->
                 if (first) vm.onDigit(code - KeyEvent.KEYCODE_NUMPAD_0)
@@ -169,7 +193,7 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
         if (!listOpen) StatusOverlay(state, title = shown?.name, live = live)
 
         AnimatedVisibility(
-            visible = live && bannerVisible && shown != null && !listOpen,
+            visible = live && bannerVisible && shown != null && !listOpen && !shiftBarVisible,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) { shown?.let { InfoBanner(it, nowNext) } }
@@ -179,6 +203,10 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) { nowPlaying?.let { TransportBar(it, vm.engine) } }
+
+        if (live && !listOpen) {
+            LiveShiftOverlay(vm.engine, shiftNudge, shown?.name, onBarVisible = { shiftBarVisible = it })
+        }
 
         if (digits.isNotEmpty() || notice != null) {
             DigitEntry(digits.ifEmpty { notice.orEmpty() }, Modifier.align(Alignment.TopEnd))
@@ -208,3 +236,6 @@ private class KeyMemory {
 
 private const val BANNER_MS = 4_500L
 private const val DOUBLE_BACK_MS = 2_500L
+private const val LIVE_REWIND_MS = 15_000L
+private const val LIVE_FORWARD_MS = 30_000L
+private const val SEEK_EVERY_REPEATS = 6

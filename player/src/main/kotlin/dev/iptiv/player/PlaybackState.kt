@@ -30,3 +30,18 @@ data class PlayerStats(
     val droppedFrames: Int = 0,
     val failures: Int = 0,
 )
+
+/**
+ * Live TV that can be paused and rewound. Times are wall-clock milliseconds.
+ *
+ * @param startMs the oldest moment that can be rewound to.
+ * @param playMs the moment on screen.
+ * @param behindMs how far behind live the viewer has put themselves; 0 when watching live.
+ */
+data class LiveTimeline(
+    val startMs: Long,
+    val playMs: Long,
+    val liveMs: Long,
+    val behindMs: Long,
+    val paused: Boolean,
+)

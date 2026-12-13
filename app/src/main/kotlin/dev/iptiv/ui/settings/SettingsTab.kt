@@ -135,6 +135,15 @@ private fun LazyListScope.mainPage(vm: SettingsViewModel, current: Profile, open
     header("Playback (applies after restarting the app)")
     item(key = "start") { Choice("Buffer before starting", s.startBufferMs, ::millis) }
     item(key = "rebuffer") { Choice("Buffer after a stall", s.rebufferMs, ::millis) }
+    item(key = "timeshift") {
+        Choice("Live pause and rewind storage", s.timeshiftMb) {
+            when {
+                it == 0 -> "Off"
+                it < 1024 -> "$it MB"
+                else -> "${it / 1024} GB"
+            }
+        }
+    }
     item(key = "debug") {
         val on by s.debugOverlay.flow.collectAsStateWithLifecycle()
         SettingRow("Playback statistics overlay", if (on) "On" else "Off") { s.debugOverlay.toggle() }
