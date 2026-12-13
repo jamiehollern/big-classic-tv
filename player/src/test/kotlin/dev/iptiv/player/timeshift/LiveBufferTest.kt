@@ -23,6 +23,8 @@ class LiveBufferTest {
 
     @After fun tearDown() {
         buffer?.close()
+        // The download thread deletes the buffer's folder as it winds down; let it finish first.
+        if (buffer != null) waitUntil("the buffer to tidy up") { !dir.exists() }
         dir.parentFile?.deleteRecursively()
     }
 
@@ -167,5 +169,50 @@ class LiveBufferTest {
                 }
             }
         }
+    }
+
+    private class Ended(val bytes: Long, val problem: String?)
+
+    private fun copyFile() = File(dir.parentFile, "copy.ts")
+
+    @Test fun `a copy starts on a packet boundary and holds what arrived after it began`() {
+        val live = start(maxBytes = 10_000, segmentBytes = 1_000)
+        send(100)
+        val ended = LinkedBlockingQueue<Ended>()
+        assertTrue(live.copyTo(copyFile(), 10_000, 0) { bytes, problem -> ended.add(Ended(bytes, problem)) })
+        send(300)
+        live.stopCopy()
+        val end = ended.poll(5, TimeUnit.SECONDS)!!
+        // 100 bytes had gone by; the next 188-byte packet starts at byte 188.
+        assertEquals(212L, end.bytes)
+        assertEquals(null, end.problem)
+        assertArrayEquals(expected(188, 212), copyFile().readBytes())
+        // The buffer itself carries on.
+        send(50)
+        assertEquals(450L, live.size)
+        assertEquals(0L, live.copiedBytes)
+    }
+
+    @Test fun `a copy stops at its size limit and says why`() {
+        val live = start(maxBytes = 10_000, segmentBytes = 1_000)
+        val ended = LinkedBlockingQueue<Ended>()
+        live.copyTo(copyFile(), 120, 0) { bytes, problem -> ended.add(Ended(bytes, problem)) }
+        send(500)
+        val end = ended.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(120L, end.bytes)
+        assertEquals("The recordings storage limit was reached", end.problem)
+        assertEquals(120L, copyFile().length())
+    }
+
+    @Test fun `closing the buffer finishes the copy`() {
+        val live = start(maxBytes = 10_000, segmentBytes = 1_000)
+        val ended = LinkedBlockingQueue<Ended>()
+        live.copyTo(copyFile(), 10_000, 0) { bytes, problem -> ended.add(Ended(bytes, problem)) }
+        send(400)
+        live.close()
+        val end = ended.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(400L, end.bytes)
+        assertEquals(null, end.problem)
+        assertEquals(400L, copyFile().length())
     }
 }

@@ -45,6 +45,9 @@ class Shelf(
 ) {
     /** The poster last opened, so focus can return to it. */
     var lastOpened: Long? = null
+
+    /** True from opening a details page until focus has been put back, or the tab was left. */
+    var returnPending = false
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

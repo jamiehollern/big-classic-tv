@@ -8,6 +8,7 @@ import dev.iptiv.data.db.ChannelEntity
 import dev.iptiv.data.db.ProgrammeRow
 import dev.iptiv.data.epg.EpgRepository
 import dev.iptiv.playback.Playback
+import dev.iptiv.playback.Recorder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,6 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     val playback: Playback,
+    val recorder: Recorder,
     private val epg: EpgRepository,
     private val settings: AppSettings,
 ) : ViewModel() {
@@ -84,6 +86,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun toggleDebug() = settings.debugOverlay.toggle()
+
+    /** Records the live channel on screen until [endUtc]; [onProblem] gets a message if it can't. */
+    fun record(channel: ChannelEntity, title: String, endUtc: Long, onProblem: (String) -> Unit) {
+        viewModelScope.launch { recorder.recordNow(channel, title, endUtc)?.let(onProblem) }
+    }
 
     /** Title of what is on now for each channel in [channels], keyed by stream id. */
     suspend fun onNow(channels: List<ChannelEntity>): Map<Long, String> {

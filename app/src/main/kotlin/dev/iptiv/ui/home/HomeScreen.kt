@@ -51,6 +51,13 @@ import dev.iptiv.ui.player.Clock
 import dev.iptiv.ui.theme.IptivBrushes
 import dev.iptiv.ui.theme.drawBackdrop
 import dev.iptiv.ui.guide.GuideViewModel
+import dev.iptiv.ui.recordings.RecordingsTab
+import dev.iptiv.ui.recordings.RecordingsViewModel
+import dev.iptiv.ui.common.Dot
+import dev.iptiv.ui.common.LocalDialogs
+import dev.iptiv.ui.theme.IptivColors
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawBehind
@@ -64,7 +71,7 @@ object HomeDimens {
 }
 
 enum class HomeTab(val label: String) {
-    Guide("TV Guide"), Movies("Movies"), Series("Series"), Search("Search"), Settings("Settings")
+    Guide("TV Guide"), Movies("Movies"), Series("Series"), Recordings("Recordings"), Search("Search"), Settings("Settings")
 }
 
 /**
@@ -85,11 +92,20 @@ fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch:
     val vod: VodViewModel = viewModel()
     var onTabs by remember { mutableStateOf(false) }
     val guide: GuideViewModel = viewModel()
+    val recordings: RecordingsViewModel = viewModel()
     // Opening Home lands in the guide, on the channel being watched. Coming back to the
     // guide from another tab does not: it stays exactly as it was left.
     LaunchedEffect(Unit) {
         guide.onOpened()
         runCatching { contentFocus.requestFocus() }
+    }
+    val dialogs = LocalDialogs.current
+    DisposableEffect(dialogs) {
+        // When a dialog closes, focus returns to the open tab's content, or to its tab if that is empty.
+        dialogs.refocus = {
+            if (runCatching { contentFocus.requestFocus() }.isFailure) runCatching { tabFocus.getValue(tab).requestFocus() }
+        }
+        onDispose { }
     }
     // Back climbs one level: content, then the tab bar, then live TV.
     BackHandler {
@@ -130,6 +146,8 @@ fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch:
                                 if (it.isFocused && tab != entry) {
                                     tab = entry
                                     detail = null
+                                    vod.movies.returnPending = false
+                                    vod.series.returnPending = false
                                 }
                             },
                     ) {
@@ -140,6 +158,16 @@ fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch:
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                val recording by recordings.recorder.active.collectAsStateWithLifecycle()
+                if (recording != null) {
+                    Row(
+                        Modifier.padding(end = 18.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Dot(IptivColors.Rec)
+                        Text("REC", color = IptivColors.Text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
+                    }
+                }
                 Clock()
             }
             Box(Modifier.fillMaxSize()) {
@@ -151,6 +179,7 @@ fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch:
                         HomeTab.Guide -> GuideTab(gridFocus = contentFocus, onWatch = onWatch, vm = guide)
                         HomeTab.Movies -> VodTab(vod.movies, contentFocus) { detail = it }
                         HomeTab.Series -> VodTab(vod.series, contentFocus) { detail = it }
+                        HomeTab.Recordings -> RecordingsTab(contentFocus, onWatch, recordings)
                         HomeTab.Search -> SearchTab(contentFocus, onWatch, onOpen = { detail = it })
                         HomeTab.Settings -> SettingsTab(profile, contentFocus, onAddProfile)
                     }

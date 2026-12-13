@@ -16,7 +16,7 @@ local-network access for an adb daemon started from the PhpStorm/Claude session.
 1. **The UI never waits on the network.** Screens read Room through repository Flows. Only the sync layer
    (`:data/sync`) and playback talk to the provider. No spinner may ever cover the guide or the player.
 2. **Room is the single source of truth.** Synced tables are written only by the sync layer. User-state tables
-   (`favourite`, `recent`, `hidden_category`, `channel_number`) are never touched by sync.
+   (`favourite`, `recent`, `hidden_category`, `channel_number`, `watch_progress`, `recording`) are never touched by sync.
 3. **UI code never imports `dev.iptiv.provider.xtream`.** `ProviderFactory` in `:data` is the only place that picks
    a `Provider` implementation, so an `M3uProvider` can be added without UI changes.
 4. **Credentials never appear in code, git, or logs.** Profiles live in an encrypted DataStore (AES-GCM, Android
@@ -67,7 +67,9 @@ Package root is `dev.iptiv`. Application id is `tv.bigclassic`.
   15 minutes in the background (WorkManager's minimum period). All runs share one unique work name.
 - **Dependency versions** live only in `gradle/libs.versions.toml`. Check Google Maven / Maven Central for the
   latest stable before adding or bumping; do not guess.
-- **Room schema:** destructive migration is allowed until the first real release, then migrations only.
+- **Room schema:** write a migration for every change (see `IptivDatabase.MIGRATION_2_3`) and compare it with
+  the exported schema: a destructive rebuild would delete favourites and recordings. The destructive
+  fallback is only still there for versions older than 2.
   Exported schemas live in `data/schemas`.
 - ViewModels use `@HiltViewModel` and are obtained with `viewModel()`.
 - Tunables (buffer thresholds, EPG window, refresh interval) are named constants now and become settings in
@@ -115,10 +117,15 @@ deletes the saved sign-in. The Baseline Profile generator needs API 33+ or a roo
 ## How the screens fit together
 
 - `TvShell` owns the one video surface. Full-screen viewing is `PlayerScreen`; everything else is `HomeScreen`,
-  one tab bar (TV Guide, Movies, Series, Search, Settings) with the live picture kept in the top-right corner.
+  one tab bar (TV Guide, Movies, Series, Recordings, Search, Settings) with the live picture kept in the top-right corner.
 - Back climbs one level: details page, then tab content, then the tab bar, then live TV. Menu toggles Home.
+- Questions (record options, "stop recording?", a planned recording coming due) are `Choices` shown through
+  the one `DialogHost` in `TvShell` (`LocalDialogs`). It moves focus itself so it can't leak into the screen
+  underneath, and hands focus back through `refocus`, which the screen on top registers.
 - Opening Home resets the guide to the channel being watched (`GuideViewModel.onOpened`, called from
-  `HomeScreen`). Switching tabs does not: the guide stays as it was left, and tabs never grab focus.
+  `HomeScreen`). Switching tabs does not: the guide stays as it was left, and tabs never grab focus. The one
+  exception is returning from a details page to its poster, which is a one-shot flag (`Shelf.returnPending`):
+  left set, it pulled focus into the posters whenever the Movies tab was merely passed over.
 - Colours and gradients live in `ui/theme/Theme.kt` only. Focus is always the amber plate (`FocusPlate`);
   pink (`Hot`) means live or now; the selected-but-unfocused item wears the brand gradient outline.
 - The guide is `GuideGrid` (one Canvas) driven by `GuideState`; rows are loaded around focus by
@@ -141,10 +148,34 @@ at a byte offset looked up by arrival time; that takes about as long as a zap. C
 buffer. Setting the limit to Off plays straight from the network, as before. Measured with the buffer on:
 zap 530-800ms, the same as without it.
 
+## Recording
+
+A recording is a copy of the one live stream `LiveBuffer` is already downloading (`LiveBuffer.copyTo`), so
+it never needs a second connection. `Recorder` (`:app/playback`) owns the rules; `RecordingRepository`
+and the `recording` table (`:data`) hold the list; files are `filesDir/recordings/<id>.ts`.
+
+- **Record what is on:** OK twice on live TV. **Plan one:** OK on a programme that has not started, in the guide.
+  The Recordings tab lists, plays, cancels and deletes them.
+- Anything that would change the stream while recording (`Playback.guarded`) asks first. Recordings
+  themselves are local files and may be played while another is being made.
+- A planned recording is started by an exact alarm (`RecordingAlarmReceiver`) through `RecordingService`,
+  a foreground service that only keeps the process, CPU and Wi-Fi alive. With the app off screen it
+  records with no player at all (`PlayerEngine.capture`); if something else is on screen the viewer is
+  asked, and it records after 30 seconds if nobody answers. Leaving the app mid-recording keeps the
+  download and drops the picture (`detach`); coming back shows that channel again (`attach`).
+- One recording at a time. It stops at the storage limit in Settings (default 4 GB, about 32 MB a minute
+  of HD) or with under 500 MB of disk free; nothing is ever deleted to make room.
+- Never `am force-stop` the app while testing this: it cancels the alarms. `adb shell am kill tv.bigclassic`
+  kills the process and keeps them. Debug builds can plan a test recording from adb, which exercises the
+  background path without touching the screen:
+  `adb shell am broadcast -n tv.bigclassic/dev.iptiv.debug.DebugRecordReceiver --ei in 75 --ei for 40`
+- Measured 13 Dec 2026: alarm woke a killed process, recorded 92 MB in 171 s with YouTube in the
+  foreground, then stopped the service and released the connection.
+
 ## Not built yet
 
-Recording (agreed scope: record what is being watched, and scheduled recordings while the TV is idle,
-because the account allows one stream). 
+Recording does not: include what was already in the pause buffer when it starts, play a recording
+that is still being made, or use USB storage.
 Channel renumbering and reordering (`channel_number` table exists, nothing writes it). Tunneled playback is
 not enabled and has not been evaluated. Catch-up playback is wired (OK on a past programme of an archive
 channel) but has not been tested against the provider. `M3uProvider` does not exist; only the seam for it.

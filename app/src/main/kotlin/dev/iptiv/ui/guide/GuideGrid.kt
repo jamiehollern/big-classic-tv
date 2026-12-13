@@ -50,6 +50,7 @@ private class GuideLook(density: Float, fontScale: Float) {
     val cellNow = IptivColors.PanelRaised.toArgb()
     val cellElapsed = IptivColors.PanelElapsed.toArgb()
     val hot = IptivColors.Hot.toArgb()
+    val rec = IptivColors.Rec.toArgb()
     val focus = IptivColors.Focus.toArgb()
     val onFocus = IptivColors.OnFocus.toArgb()
     val text = IptivColors.Text.toArgb()
@@ -194,6 +195,7 @@ private fun DrawScope.drawGuide(state: GuideState, look: GuideLook, logos: LogoC
     // Reading these subscribes the draw pass to data and logo arrivals.
     state.dataVersion
     logos.version
+    state.recordings
     val channels = state.channels
     val width = size.width
     val height = size.height
@@ -279,9 +281,15 @@ private fun DrawScope.drawGuide(state: GuideState, look: GuideLook, logos: LogoC
                             end <= now -> look.textFaint
                             else -> look.text
                         }
+                        // A red dot marks a programme that is being recorded or will be.
+                        val marked = x1 - x0 > look.pad * 3f && state.isRecording(channel.streamId, row.starts[i])
+                        if (marked) {
+                            look.fill.color = look.rec
+                            canvas.drawCircle(x1 - look.pad, centre, look.pad * 0.42f, look.fill)
+                        }
                         drawLabel(
                             canvas, row.titles[i], x0 + look.pad, centre - look.titleBaseline,
-                            x1 - x0 - look.pad * 2f, look.title, look.ellipsisWidth,
+                            x1 - x0 - look.pad * (if (marked) 3.2f else 2f), look.title, look.ellipsisWidth,
                         )
                     }
                     i++

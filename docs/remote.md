@@ -10,7 +10,7 @@ reading `adb logcat -s BigClassic` (every button that reaches the app is logged 
 | 1 | Power | none (IR/HDMI-CEC to the TV) | No | |
 | 2 | Alexa (microphone) | none (voice) | No | |
 | 3 | Navigation ring: Up, Down, Left, Right | `DPAD_UP` `DPAD_DOWN` `DPAD_LEFT` `DPAD_RIGHT` | Yes | Live TV: Up/Down zap, Left/Right channel list. Everywhere else: move. |
-| 3 | Select (centre) | `DPAD_CENTER` | Yes | Live TV: now/next banner; hold for the guide. Guide: watch; hold to favourite. |
+| 3 | Select (centre) | `DPAD_CENTER` | Yes | Live TV: now/next banner, again for record options; hold for the guide. Guide: watch, or record a programme that has not started; hold to favourite. |
 | 4 | Back | `BACK` | Yes | Live TV: previous channel, twice for Home; when paused or rewound, back to live. Home: up one level, then back to live TV. |
 | 4 | Home | `HOME` | No, always the Fire TV home screen | |
 | 4 | Menu (three lines) | `MENU` | Yes | Opens and closes Home (guide, movies, series, search, settings). |

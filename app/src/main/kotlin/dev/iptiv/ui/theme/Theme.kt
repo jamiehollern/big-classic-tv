@@ -30,6 +30,8 @@ object IptivColors {
     val Text = Color(0xFFF4F3FF)
     val TextDim = Color(0xFFA9A6CF)
     val TextFaint = Color(0xFF6B6896)
+    /** Red: a recording being made or planned. */
+    val Rec = Color(0xFFFF3B30)
     val Good = Color(0xFF4CE0A0)
     val Bad = Color(0xFFFF6B6B)
 }

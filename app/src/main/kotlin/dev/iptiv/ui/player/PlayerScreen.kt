@@ -24,13 +24,19 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.iptiv.playback.NowPlaying
+import dev.iptiv.playback.Recorder
+import dev.iptiv.ui.common.Choices
+import dev.iptiv.ui.common.Formats
+import dev.iptiv.ui.common.LocalDialogs
+import dev.iptiv.ui.common.Option
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
 
 /**
  * Full-screen viewing. The video itself is drawn by the shell underneath; this is
  * the remote handling and everything that appears on top of the picture.
  *
- *  Live:   Up/Down or CH+/CH- zap · OK banner · Back previous channel, twice for the guide
+ *  Live:   Up/Down or CH+/CH- zap · OK banner, OK again to record · Back previous channel, twice for the guide
  *          Play/Pause pause · Rewind/Fast forward move through the live buffer · Back returns to live
  *          Left/Right channel list · Menu, Guide or long OK guide · digits direct entry
  *  Video:  Left/Right seek · OK pause · Back returns to where it was started from
@@ -57,6 +63,37 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
     var shiftBarVisible by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keys = remember { KeyMemory() }
+    val dialogs = LocalDialogs.current
+    val recording by vm.recorder.active.collectAsStateWithLifecycle()
+    DisposableEffect(dialogs) {
+        dialogs.refocus = { focus.requestFocus() }
+        onDispose { }
+    }
+
+    /** OK on the banner: what can be done with the programme on now. */
+    fun showOptions() {
+        val channel = shown ?: return
+        val nowSec = System.currentTimeMillis() / 1000
+        val current = nowNext.firstOrNull { it.startUtc <= nowSec && it.endUtc > nowSec }
+        val problem: (String) -> Unit = { dialogs.tell("Can't record", it) }
+        val options = buildList {
+            val running = recording
+            if (running != null) {
+                add(Option("Stop recording “${running.title}”") { vm.recorder.stop() })
+            } else {
+                if (current != null) {
+                    add(Option("Record this programme, until ${Formats.time(current.endUtc)}") {
+                        vm.record(channel, current.title, current.endUtc, problem)
+                    })
+                }
+                add(Option("Record until I stop it") {
+                    vm.record(channel, current?.title ?: channel.name, nowSec + Recorder.OPEN_ENDED_SEC, problem)
+                })
+            }
+            add(Option("Close") {})
+        }
+        dialogs.show(Choices(current?.title ?: channel.name, { channel.name }, options))
+    }
 
     LaunchedEffect(listOpen) { if (!listOpen) runCatching { focus.requestFocus() } }
     // The banner appears on every channel change and whenever OK asks for it.
@@ -179,7 +216,11 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
                     onOpenHome()
                 } else if (!down) {
                     if (!vm.commitDigits()) {
-                        if (bannerVisible) bannerVisible = false else bannerNudge++
+                        // OK shows the banner; OK again while it is up opens the options.
+                        if (bannerVisible) {
+                            bannerVisible = false
+                            showOptions()
+                        } else bannerNudge++
                     }
                 }
             } else return false
@@ -196,7 +237,9 @@ fun PlayerScreen(onOpenHome: () -> Unit, vm: PlayerViewModel = viewModel()) {
             visible = live && bannerVisible && shown != null && !listOpen && !shiftBarVisible,
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
-        ) { shown?.let { InfoBanner(it, nowNext) } }
+        ) { shown?.let { InfoBanner(it, nowNext, hint = "OK again to record") } }
+
+        recording?.let { RecordingBadge(it.title, Modifier.align(Alignment.TopStart)) }
 
         AnimatedVisibility(
             visible = !live && transportVisible,

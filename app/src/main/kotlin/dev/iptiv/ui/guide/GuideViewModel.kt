@@ -12,6 +12,9 @@ import dev.iptiv.data.db.SyncKind
 import dev.iptiv.data.epg.EpgRepository
 import dev.iptiv.playback.NowPlaying
 import dev.iptiv.playback.Playback
+import dev.iptiv.playback.Recorder
+import dev.iptiv.data.db.RecordingEntity
+import dev.iptiv.data.db.RecordingStatus
 import dev.iptiv.provider.ContentKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -36,6 +39,7 @@ class GuideViewModel @Inject constructor(
     private val repo: CatalogueRepository,
     private val epg: EpgRepository,
     private val settings: AppSettings,
+    private val recorder: Recorder,
 ) : ViewModel() {
     val state = GuideState(System.currentTimeMillis() / 1000)
 
@@ -73,6 +77,12 @@ class GuideViewModel @Inject constructor(
         }
         viewModelScope.launch {
             playback.nowPlaying.collect { state.playingId = (it as? NowPlaying.Live)?.channel?.streamId ?: -1L }
+        }
+        viewModelScope.launch {
+            profileId.filterNotNull().flatMapLatest { recorder.list(it) }.collect { list ->
+                planned = list.filter { it.status == RecordingStatus.SCHEDULED || it.status == RecordingStatus.RECORDING }
+                state.recordings = planned.map { GuideState.recordingKey(it.streamId, it.startUtc) }.sorted().toLongArray()
+            }
         }
         // A finished guide refresh invalidates everything loaded.
         viewModelScope.launch {
@@ -153,6 +163,31 @@ class GuideViewModel @Inject constructor(
         val to = (state.focusRow + 2 * LOAD_RADIUS).coerceAtMost(channels.size - 1)
         for (i in from..to) channels[i].epgChannelId?.lowercase()?.let(keep::add)
         state.rows.keys.retainAll(keep)
+    }
+
+    private var planned: List<RecordingEntity> = emptyList()
+
+    /** The planned recording of [cell]'s programme, if there is one. */
+    fun plannedFor(cell: FocusedCell): RecordingEntity? =
+        planned.firstOrNull { it.streamId == cell.channel.streamId && it.startUtc == cell.startUtc }
+
+    /** The focused cell when it is a programme that has not started: OK offers to record it instead of tuning. */
+    fun upcoming(): FocusedCell? = state.focusedCell()?.takeIf { it.hasProgramme && it.startUtc > state.now }
+
+    /** Plans a recording of [cell]; [onProblem] gets a message when it can't be planned. */
+    fun record(cell: FocusedCell, onProblem: (String) -> Unit) {
+        val id = profileId.value ?: return
+        viewModelScope.launch {
+            recorder.schedule(id, cell.channel, cell.title.orEmpty(), cell.startUtc, cell.endUtc)?.let(onProblem)
+        }
+    }
+
+    fun cancelRecording(recording: RecordingEntity) = recorder.remove(recording)
+
+    /** Tunes to the focused cell's channel whatever the programme. */
+    fun watchChannel() {
+        val cell = state.focusedCell() ?: return
+        playback.tune(cell.channel, _lineup.value)
     }
 
     /** OK on the focused cell. Returns true when playback started and the guide should close. */

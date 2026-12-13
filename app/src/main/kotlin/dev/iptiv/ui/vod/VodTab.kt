@@ -60,9 +60,11 @@ fun VodTab(shelf: Shelf, contentFocus: FocusRequester, onOpen: (DetailTarget) ->
     val gridState = rememberLazyGridState()
     val noun = if (shelf.kind == ContentKind.VOD) "movies" else "series"
 
-    // Coming back from a details page: put focus back on the poster that was opened.
+    // Coming back from a details page, and only then: put focus back on the poster that was
+    // opened. Merely moving across the tab bar must never pull focus down into the posters.
     LaunchedEffect(Unit) {
-        if (shelf.lastOpened != null) {
+        if (shelf.returnPending) {
+            shelf.returnPending = false
             withFrameNanos { }
             if (runCatching { returnFocus.requestFocus() }.isFailure) runCatching { contentFocus.requestFocus() }
         }
@@ -125,6 +127,7 @@ fun VodTab(shelf: Shelf, contentFocus: FocusRequester, onOpen: (DetailTarget) ->
                                 .onFocusChanged { if (it.isFocused) focused = poster },
                         ) {
                             shelf.lastOpened = poster.id
+                            shelf.returnPending = true
                             onOpen(
                                 if (shelf.kind == ContentKind.VOD) DetailTarget.Movie(poster.id)
                                 else DetailTarget.Series(poster.id),

@@ -25,5 +25,6 @@ class WatchProgress @Inject constructor(private val user: UserDao) {
     companion object {
         const val MOVIE = "movie"
         const val EPISODE = "episode"
+        const val RECORDING = "recording"
     }
 }

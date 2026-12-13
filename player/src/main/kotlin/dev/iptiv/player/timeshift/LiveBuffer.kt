@@ -57,6 +57,79 @@ class LiveBuffer(
         thread.start()
     }
 
+    /** A copy of the stream being kept as a recording, written by the download thread. */
+    private class Tee(
+        val out: FileOutputStream,
+        val dir: File,
+        val maxBytes: Long,
+        val minFreeBytes: Long,
+        val onEnd: (bytes: Long, problem: String?) -> Unit,
+    ) {
+        var bytes = 0L
+        var nextSpaceCheck = SPACE_CHECK_BYTES
+    }
+
+    private val teeLock = Any()
+    private var tee: Tee? = null
+
+    /**
+     * Starts copying everything that arrives from now on into [file]. The copy ends when
+     * [stopCopy] is called, the buffer closes, [maxBytes] have been written or the disk has
+     * less than [minFreeBytes] left. [onEnd] is then called once, on whichever thread ended
+     * it, with the size written and the reason if it was not asked for.
+     */
+    fun copyTo(file: File, maxBytes: Long, minFreeBytes: Long, onEnd: (bytes: Long, problem: String?) -> Unit): Boolean {
+        val out = try {
+            FileOutputStream(file)
+        } catch (e: IOException) {
+            return false
+        }
+        val previous = synchronized(teeLock) {
+            tee.also { tee = Tee(out, file.absoluteFile.parentFile ?: dir, maxBytes, minFreeBytes, onEnd) }
+        }
+        previous?.let { finish(it, null) }
+        return true
+    }
+
+    fun stopCopy() = endCopy(null)
+
+    /** Bytes written to the copy so far; 0 when there is none. */
+    val copiedBytes: Long get() = synchronized(teeLock) { tee?.bytes ?: 0L }
+
+    private fun endCopy(problem: String?) {
+        val ended = synchronized(teeLock) { tee.also { tee = null } } ?: return
+        finish(ended, problem)
+    }
+
+    private fun finish(ended: Tee, problem: String?) {
+        runCatching { ended.out.close() }
+        ended.onEnd(ended.bytes, problem)
+    }
+
+    /** [position] is the stream offset of the first byte of this piece. */
+    private fun copy(chunk: ByteArray, offset: Int, count: Int, position: Long) {
+        var problem: String? = null
+        synchronized(teeLock) {
+            val tee = tee ?: return
+            // Begin on a transport packet boundary so the file starts cleanly.
+            val skip = if (tee.bytes == 0L) ((PACKET_BYTES - position % PACKET_BYTES) % PACKET_BYTES).toInt() else 0
+            if (skip >= count) return
+            val length = minOf((count - skip).toLong(), tee.maxBytes - tee.bytes).toInt()
+            try {
+                tee.out.write(chunk, offset + skip, length)
+                tee.bytes += length
+            } catch (e: IOException) {
+                problem = "Storage ran out"
+            }
+            if (problem == null && tee.bytes >= tee.maxBytes) problem = "The recordings storage limit was reached"
+            if (problem == null && tee.bytes >= tee.nextSpaceCheck) {
+                tee.nextSpaceCheck = tee.bytes + SPACE_CHECK_BYTES
+                if (tee.dir.usableSpace < tee.minFreeBytes) problem = "The device is nearly out of storage"
+            }
+        }
+        problem?.let(::endCopy)
+    }
+
     /** Stops the download and deletes the files. */
     fun close() {
         synchronized(lock) {
@@ -65,6 +138,8 @@ class LiveBuffer(
         }
         source.cancel()
         thread.interrupt()
+        // The copy is complete as it stands; don't leave its owner waiting for the thread to wind down.
+        endCopy(null)
     }
 
     /** Drops the provider connection; the download thread opens a new one and carries on appending. */
@@ -204,6 +279,7 @@ class LiveBuffer(
             }
         } finally {
             runCatching { out?.close() }
+            endCopy(null)
             dir.deleteRecursively()
         }
     }
@@ -216,6 +292,7 @@ class LiveBuffer(
             val stream = out ?: FileOutputStream(segmentFile(position / segmentBytes)).also { out = it }
             val count = minOf((length - done).toLong(), segmentBytes - inSegment).toInt()
             stream.write(chunk, done, count)
+            copy(chunk, done, count, position)
             done += count
             val now = clock()
             val full: Boolean
@@ -256,6 +333,8 @@ class LiveBuffer(
         /** A whole number of 188-byte transport packets, about 16 MB. */
         const val SEGMENT_BYTES = 188L * 87_152
         const val MIN_FREE_BYTES = 400L * 1024 * 1024
+        private const val PACKET_BYTES = 188L
+        private const val SPACE_CHECK_BYTES = 8L * 1024 * 1024
         private const val CHUNK_BYTES = 64 * 1024
         private const val MARK_EVERY_MS = 250L
         private const val WAIT_MS = 500L

@@ -55,13 +55,15 @@ import dev.iptiv.ui.common.ProgressLine
 import dev.iptiv.ui.theme.IptivBrushes
 import dev.iptiv.ui.theme.IptivColors
 import dev.iptiv.ui.common.Badge
+import dev.iptiv.ui.common.Dot
+import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.delay
 
 /** Channel number as shown everywhere: provider order, starting at 1. */
 val ChannelEntity.number: Int get() = sortIndex + 1
 
 @Composable
-fun InfoBanner(channel: ChannelEntity, nowNext: List<ProgrammeRow>, modifier: Modifier = Modifier) {
+fun InfoBanner(channel: ChannelEntity, nowNext: List<ProgrammeRow>, modifier: Modifier = Modifier, hint: String? = null) {
     val nowSec = System.currentTimeMillis() / 1000
     val current = nowNext.firstOrNull { it.startUtc <= nowSec && it.endUtc > nowSec }
     val next = nowNext.firstOrNull { it.startUtc > nowSec }
@@ -104,7 +106,30 @@ fun InfoBanner(channel: ChannelEntity, nowNext: List<ProgrammeRow>, modifier: Mo
                     )
                 }
             }
-            Clock()
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Clock()
+                if (hint != null) Text(hint, color = IptivColors.TextFaint, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** Always on screen while a recording is being made, so it is never a surprise. */
+@Composable
+fun RecordingBadge(title: String?, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(start = 40.dp, top = 28.dp)
+            .background(Color(0xB305040F), RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Dot(IptivColors.Rec)
+        Text("REC", color = IptivColors.Text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
+        if (title != null) {
+            Text(
+                title, Modifier.widthIn(max = 260.dp), color = IptivColors.TextDim,
+                style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

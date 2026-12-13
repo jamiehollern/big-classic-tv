@@ -32,6 +32,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.iptiv.data.catalogue.Lineup
 import dev.iptiv.ui.common.Badge
+import dev.iptiv.ui.common.Choices
+import dev.iptiv.ui.common.LocalDialogs
+import dev.iptiv.ui.common.Option
 import dev.iptiv.ui.common.FocusPlate
 import dev.iptiv.ui.common.Formats
 import dev.iptiv.ui.home.HomeDimens
@@ -49,6 +52,28 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
     val lineup by vm.lineup.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val railFocus = remember { FocusRequester() }
+    val dialogs = LocalDialogs.current
+
+    /** OK on a programme that has not started yet: record it, or just go to the channel. */
+    fun offerRecording(cell: FocusedCell) {
+        val planned = vm.plannedFor(cell)
+        val options = buildList {
+            if (planned != null) add(Option("Cancel the recording") { vm.cancelRecording(planned) })
+            else add(Option("Record this programme") { vm.record(cell) { dialogs.tell("Can't record that", it) } })
+            add(Option("Watch ${cell.channel.name} now") {
+                vm.watchChannel()
+                onWatch()
+            })
+            add(Option("Close") {})
+        }
+        dialogs.show(
+            Choices(
+                cell.title.orEmpty(),
+                { "${cell.channel.name}  ·  ${Formats.day(cell.startUtc)}  ${Formats.range(cell.startUtc, cell.endUtc)}" },
+                options,
+            ),
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         Details(state, Modifier.height(HomeDimens.HeroHeight).fillMaxWidth().padding(end = HomeDimens.PreviewWidth + 24.dp))
@@ -92,7 +117,10 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
             }
             GuideGrid(
                 state = state,
-                onActivate = { if (vm.activate()) onWatch() },
+                onActivate = {
+                    val upcoming = vm.upcoming()
+                    if (upcoming != null) offerRecording(upcoming) else if (vm.activate()) onWatch()
+                },
                 onLongPress = vm::toggleFavourite,
                 onFocusMoved = vm::ensureLoaded,
                 modifier = Modifier.fillMaxSize().focusRequester(gridFocus).focusProperties { left = railFocus },
@@ -142,6 +170,9 @@ private fun Details(state: GuideState, modifier: Modifier = Modifier) {
                     cell.endUtc <= now && channel.hasArchive -> "CATCH-UP"
                     cell.endUtc <= now -> "ENDED"
                     else -> null
+                }
+                if (state.recordings.isNotEmpty() && state.isRecording(channel.streamId, cell.startUtc)) {
+                    Badge(if (cell.startUtc <= now) "RECORDING" else "WILL RECORD", IptivColors.Rec)
                 }
                 when (badge) {
                     "ON NOW" -> Badge(badge, IptivColors.Hot)

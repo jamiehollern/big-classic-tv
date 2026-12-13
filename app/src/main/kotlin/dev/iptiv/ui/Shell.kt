@@ -24,6 +24,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.iptiv.data.profile.Profile
 import dev.iptiv.player.PlayerEngine
 import dev.iptiv.ui.guide.GuideViewModel
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import dev.iptiv.ui.common.Choices
+import dev.iptiv.ui.common.DialogHost
+import dev.iptiv.ui.common.DialogLayer
+import dev.iptiv.ui.common.LocalDialogs
+import dev.iptiv.ui.common.Option
 import dev.iptiv.ui.home.HomeScreen
 import kotlinx.coroutines.delay
 import dev.iptiv.ui.player.PlayerScreen
@@ -56,7 +63,10 @@ fun TvShell(profile: Profile, mute: Boolean, onAddProfile: () -> Unit) {
     }
     if (warmGuide) viewModel<GuideViewModel>()
     var homeRequestedAt by remember { mutableLongStateOf(0L) }
+    val dialogs = remember { DialogHost() }
+    RecordingQuestions(vm, dialogs)
 
+    CompositionLocalProvider(LocalDialogs provides dialogs) {
     Box(Modifier.fillMaxSize()) {
         if (home) {
             // Time from the key press to the guide being on screen, for the 200ms target.
@@ -77,6 +87,62 @@ fun TvShell(profile: Profile, mute: Boolean, onAddProfile: () -> Unit) {
                 home = true
             }, vm = vm)
         }
+        DialogLayer(dialogs)
+    }
+    }
+}
+
+/** The two questions recording can raise at any moment, whatever screen is up. */
+@Composable
+private fun RecordingQuestions(vm: PlayerViewModel, dialogs: DialogHost) {
+    val pendingSwitch by vm.playback.pendingSwitch.collectAsStateWithLifecycle()
+    val recording by vm.recorder.active.collectAsStateWithLifecycle()
+    val due by vm.recorder.prompt.collectAsStateWithLifecycle()
+
+    // Something was asked for that needs the one stream the recording is using.
+    DisposableEffect(pendingSwitch != null) {
+        val question = if (pendingSwitch == null) null else Choices(
+            title = "Stop recording?",
+            text = {
+                val what = recording?.let { "“${it.title}” on ${it.channelName}" } ?: "A programme"
+                "$what is being recorded. Your account plays one stream at a time, so this would end the recording."
+            },
+            options = listOf(
+                Option("Keep recording") { vm.playback.cancelSwitch() },
+                Option("Stop recording and continue") { vm.playback.confirmSwitch() },
+            ),
+            onDismiss = { vm.playback.cancelSwitch() },
+        )
+        question?.let(dialogs::show)
+        onDispose { question?.let(dialogs::close) }
+    }
+
+    // A planned recording has come due while something else is on screen.
+    val asking = due
+    var secondsLeft by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(asking) {
+        while (asking != null) {
+            secondsLeft = ((asking.deadlineMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+            delay(500)
+        }
+    }
+    DisposableEffect(asking) {
+        val question = asking?.let { prompt ->
+            Choices(
+                title = "Record “${prompt.recording.title}”?",
+                text = {
+                    "It is starting on ${prompt.recording.channelName}. Recording it means switching to that channel. " +
+                        "It will be recorded in $secondsLeft seconds unless you choose."
+                },
+                options = listOf(
+                    Option("Switch and record") { vm.recorder.answerPrompt(record = true) },
+                    Option("Keep watching, skip the recording") { vm.recorder.answerPrompt(record = false) },
+                ),
+                onDismiss = { vm.recorder.answerPrompt(record = false) },
+            )
+        }
+        question?.let(dialogs::show)
+        onDispose { question?.let(dialogs::close) }
     }
 }
 

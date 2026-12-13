@@ -3,6 +3,7 @@ package dev.iptiv.data.db
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
+import androidx.room.PrimaryKey
 import dev.iptiv.provider.ContentKind
 
 /*
@@ -234,3 +235,37 @@ data class WatchProgressEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
+
+/**
+ * A programme saved to this device, or one that will be. User state: sync never touches it.
+ * Times ending in `utc` are epoch seconds; `at` are epoch milliseconds.
+ */
+@Entity(tableName = "recording")
+data class RecordingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "profile_id") val profileId: Long,
+    @ColumnInfo(name = "stream_id") val streamId: Long,
+    @ColumnInfo(name = "channel_name") val channelName: String,
+    val title: String,
+    /** When the programme starts, or when a recording started by hand began. */
+    @ColumnInfo(name = "start_utc") val startUtc: Long,
+    /** When recording should stop. */
+    @ColumnInfo(name = "end_utc") val endUtc: Long,
+    /** One of the constants in [RecordingStatus]. */
+    val status: String,
+    /** File name inside the recordings folder; null until recording has started. */
+    val file: String? = null,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long = 0,
+    @ColumnInfo(name = "started_at") val startedAt: Long? = null,
+    @ColumnInfo(name = "ended_at") val endedAt: Long? = null,
+    /** Why it stopped early, failed or was missed. Fit for the screen. */
+    val note: String? = null,
+)
+
+object RecordingStatus {
+    const val SCHEDULED = "scheduled"
+    const val RECORDING = "recording"
+    const val DONE = "done"
+    const val FAILED = "failed"
+    const val MISSED = "missed"
+}

@@ -56,6 +56,8 @@ class PlayerEngine @Inject constructor(
     var config: PlayerConfig = PlayerConfig()
     private val retry = RetryPolicy()
     private val handler = Handler(Looper.getMainLooper())
+    /** For things that must not be swept away with the playback timeouts on [handler]. */
+    private val events = Handler(Looper.getMainLooper())
 
     private val _state = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
     val state: StateFlow<PlaybackState> = _state
@@ -63,6 +65,13 @@ class PlayerEngine @Inject constructor(
     val stats: StateFlow<PlayerStats> = _stats
 
     val player: ExoPlayer by lazy(LazyThreadSafetyMode.NONE) { build() }
+    private var playerBuilt = false
+
+    private val _recordingTag = MutableStateFlow<Long?>(null)
+    /** The caller's own label for the recording in progress (the channel's stream id); null when there is none. */
+    val recordingTag: StateFlow<Long?> = _recordingTag
+    val isRecording: Boolean get() = _recordingTag.value != null
+    private var recordingEnd: ((bytes: Long, problem: String?) -> Unit)? = null
 
     /**
      * Disk the live pause buffer may use, in bytes. 0 turns it off, and live TV then
@@ -71,6 +80,8 @@ class PlayerEngine @Inject constructor(
     var timeshiftMaxBytes = 0L
 
     private var url: String? = null
+    /** The live stream the buffer is downloading, kept while a saved file plays over a recording. */
+    private var liveUrl: String? = null
     private var live = true
     private var buffer: LiveBuffer? = null
     private var buffers = 0
@@ -108,18 +119,28 @@ class PlayerEngine @Inject constructor(
         failures = 0
         _stats.update { it.copy(zapMs = null, droppedFrames = 0, failures = 0) }
         _state.value = PlaybackState.Loading
-        closeBuffer()
-        if (live && timeshiftMaxBytes > 0) {
-            buffer = LiveBuffer(
-                dir = File(timeshiftDir, (++buffers).toString()),
-                maxBytes = timeshiftMaxBytes,
-                source = HttpSource(streamClient, url),
-            ).also { it.start() }
+        // A saved file played while a recording runs leaves the recording's download alone.
+        // The caller makes sure such a file is local: a second network stream is not allowed.
+        if (live || !isRecording) closeBuffer()
+        if (live) {
+            liveUrl = url
+            if (timeshiftMaxBytes > 0) openBuffer(url, timeshiftMaxBytes)
         }
         start()
     }
 
+    private fun openBuffer(url: String, maxBytes: Long) {
+        buffer = LiveBuffer(
+            dir = File(timeshiftDir, (++buffers).toString()),
+            maxBytes = maxBytes,
+            source = HttpSource(streamClient, url),
+        ).also { it.start() }
+    }
+
+    /** Closing the buffer also ends a recording being made from it. */
     private fun closeBuffer() {
+        recordingEnd = null
+        _recordingTag.value = null
         buffer?.close()
         buffer = null
         shifted = false
@@ -130,11 +151,98 @@ class PlayerEngine @Inject constructor(
     fun stop() {
         handler.removeCallbacksAndMessages(null)
         url = null
+        liveUrl = null
         closeBuffer()
-        player.stop()
-        player.clearMediaItems()
+        stopPlayer()
         _state.value = PlaybackState.Idle
     }
+
+    private fun stopPlayer() {
+        // Recording with nothing on screen never builds the player; don't build it just to stop it.
+        if (!playerBuilt) return
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    /**
+     * Downloads a live stream with nothing on screen, so it can be recorded while the app
+     * is not in use. [attach] puts it on screen later.
+     */
+    fun capture(url: String) {
+        handler.removeCallbacksAndMessages(null)
+        closeBuffer()
+        stopPlayer()
+        this.url = url
+        liveUrl = url
+        live = true
+        _state.value = PlaybackState.Idle
+        openBuffer(url, timeshiftMaxBytes.coerceAtLeast(MIN_CAPTURE_BYTES))
+    }
+
+    /** Takes the picture off the screen but keeps downloading, for a recording that must carry on. */
+    fun detach() {
+        handler.removeCallbacksAndMessages(null)
+        stopPlayer()
+        _state.value = PlaybackState.Idle
+    }
+
+    /** Shows the live stream that is already downloading. False when there is none. */
+    fun attach(): Boolean {
+        val liveUrl = liveUrl
+        if (buffer == null || liveUrl == null) return false
+        url = liveUrl
+        live = true
+        shifted = false
+        startOffset = -1
+        failures = 0
+        _stats.update { it.copy(zapMs = null, droppedFrames = 0, failures = 0) }
+        _state.value = PlaybackState.Loading
+        start()
+        return true
+    }
+
+    /**
+     * Copies the live stream into [file] from now until [stopRecording], a channel change,
+     * [maxBytes], or the disk running low. [onEnd] is called on the main thread, once, however
+     * it ends. Returns false when there is no live stream to record.
+     */
+    fun startRecording(tag: Long, file: File, maxBytes: Long, onEnd: (bytes: Long, problem: String?) -> Unit): Boolean {
+        val liveUrl = liveUrl ?: return false
+        if (buffer == null) {
+            // Live pause is switched off: route the stream through a small buffer so there is
+            // something to copy from. The picture restarts once.
+            if (!live) return false
+            // Let go of the player's own connection first: the account allows only one.
+            stopPlayer()
+            openBuffer(liveUrl, MIN_CAPTURE_BYTES)
+            start()
+        }
+        val buffer = buffer ?: return false
+        val started = buffer.copyTo(file, maxBytes, RECORDING_MIN_FREE_BYTES) { bytes, problem ->
+            events.post {
+                if (recordingEnd === onEnd) {
+                    recordingEnd = null
+                    _recordingTag.value = null
+                }
+                onEnd(bytes, problem)
+            }
+        }
+        if (!started) return false
+        recordingEnd = onEnd
+        _recordingTag.value = tag
+        return true
+    }
+
+    /** Ends the recording now. [isRecording] is false as soon as this returns. */
+    fun stopRecording() {
+        if (!isRecording) return
+        recordingEnd = null
+        _recordingTag.value = null
+        buffer?.stopCopy()
+    }
+
+    /** Bytes of the recording in progress written so far. */
+    fun recordedBytes(): Long = buffer?.copiedBytes ?: 0L
 
     /** Milliseconds of media buffered ahead of the playhead. */
     fun bufferedMs(): Long = player.totalBufferedDuration
@@ -214,7 +322,7 @@ class PlayerEngine @Inject constructor(
         handler.removeCallbacksAndMessages(null)
         startedAt = SystemClock.elapsedRealtime()
         firstFrame = false
-        val buffer = buffer
+        val buffer = if (live) buffer else null
         if (buffer != null) {
             // The live edge is a moment back from the newest byte, so there is data to start on at once.
             val offset = when {
@@ -238,7 +346,7 @@ class PlayerEngine @Inject constructor(
         var reason = why
         handler.removeCallbacksAndMessages(null)
         if (!live) resumeAtMs = player.currentPosition.coerceAtLeast(resumeAtMs)
-        buffer?.let { buffer ->
+        (if (live) buffer else null)?.let { buffer ->
             // Paused or rewound: carry on from the same moment, or the oldest still kept.
             if (shifted) startOffset = buffer.offsetAt(playheadMs())
             // Nothing arriving means the connection is the problem, not the player.
@@ -263,6 +371,7 @@ class PlayerEngine @Inject constructor(
     }
 
     private fun build(): ExoPlayer {
+        playerBuilt = true
         val network = OkHttpDataSource.Factory(streamClient)
         val sources = DataSource.Factory { RoutingDataSource(network.createDataSource(), TimeshiftDataSource { buffer }) }
         val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
@@ -393,6 +502,10 @@ class PlayerEngine @Inject constructor(
         /** Fast-forwarding to within this of live just goes live. */
         const val LIVE_EDGE_SNAP_MS = 5_000L
         const val BUFFER_STALL_MS = 2_000L
+        /** The buffer used for recording when live pause is off or nothing is on screen: two segments. */
+        const val MIN_CAPTURE_BYTES = 2 * LiveBuffer.SEGMENT_BYTES
+        /** A recording stops rather than fill the last of the device's storage. */
+        const val RECORDING_MIN_FREE_BYTES = 500L * 1024 * 1024
     }
 
     /** A message for the screen. Built from error codes only, so it can never contain a URL. */

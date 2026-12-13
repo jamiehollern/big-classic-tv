@@ -62,6 +62,11 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
      * HD is very roughly 40 MB a minute, so 2048 is around 50 minutes.
      */
     val timeshiftMb = IntSetting("timeshift_mb", 2048, listOf(0, 512, 1024, 2048, 4096))
+    /**
+     * Megabytes of storage recordings may use. A recording stops when this is reached;
+     * nothing is deleted to make room. 4096 is roughly 100 minutes of HD.
+     */
+    val recordingsMb = IntSetting("recordings_mb", 4096, listOf(1024, 2048, 4096))
     val debugOverlay = BoolSetting("debug_overlay", false)
 
     data class LastChannel(val streamId: Long, val lineupKey: String?)

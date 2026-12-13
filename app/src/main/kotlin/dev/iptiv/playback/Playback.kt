@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import android.net.Uri
+import java.io.File
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -81,6 +83,22 @@ class Playback @Inject constructor(
     private var watchedJob: Job? = null
     private var stopped = false
 
+    /** True while the app is on screen. */
+    var visible = false
+        private set
+
+    private val _pendingSwitch = MutableStateFlow<(() -> Unit)?>(null)
+    /**
+     * Something the viewer asked for that would end the recording in progress, because the
+     * account plays one stream at a time. Non-null while the screen is asking them to choose.
+     */
+    val pendingSwitch: StateFlow<(() -> Unit)?> = _pendingSwitch
+
+    /** The channel on the live connection, whether or not it is what is on screen. */
+    val liveChannelId: Long? get() = liveId
+
+    val boundProfileId: Long? get() = profile?.id
+
     init {
         scope.launch {
             engine.stats.collect { stats ->
@@ -106,6 +124,9 @@ class Playback @Inject constructor(
     /** Called as soon as the active profile is known. Starts the last-watched channel at once. */
     fun bind(profile: Profile) {
         if (this.profile == profile) return
+        // Switching profile ends a recording made on the old one. A first bind does not:
+        // a scheduled recording may have started before the app was opened.
+        if (this.profile != null) engine.stopRecording()
         this.profile = profile
         val provider = providers.create(profile).also { this.provider = it }
         engine.config = engine.config.copy(
@@ -119,7 +140,9 @@ class Playback @Inject constructor(
         _nowPlaying.value = null
 
         val last = settings.lastChannel(profile.id)
-        if (last != null) {
+        if (adoptRecording()) {
+            // A recording is already downloading: that channel is what there is to watch.
+        } else if (last != null) {
             // Play before Room has answered: the URL only needs the id.
             _lineup.value = Lineup.fromKey(last.lineupKey)
             liveId = last.streamId
@@ -139,9 +162,9 @@ class Playback @Inject constructor(
     val isLive: Boolean get() = _nowPlaying.value.let { it == null || it is NowPlaying.Live }
 
     /** [held] is true while the key auto-repeats: the banner follows at once, the stream after a pause. */
-    fun zap(delta: Int, held: Boolean) {
+    fun zap(delta: Int, held: Boolean) = guarded {
         val list = channels.value
-        if (list.isEmpty() || !isLive) return
+        if (list.isEmpty() || !isLive) return@guarded
         val from = list.indexOfFirst { it.streamId == (_shown.value?.streamId ?: liveId) }
         val next = list[if (from < 0) 0 else (from + delta).mod(list.size)]
         _shown.value = next
@@ -152,7 +175,7 @@ class Playback @Inject constructor(
         } else commit(next)
     }
 
-    fun tune(channel: ChannelEntity, lineup: Lineup? = null) {
+    fun tune(channel: ChannelEntity, lineup: Lineup? = null) = guarded(channel.streamId) {
         lineup?.let { _lineup.value = it }
         pendingZap?.cancel()
         _shown.value = channel
@@ -175,9 +198,9 @@ class Playback @Inject constructor(
         return true
     }
 
-    fun playCatchup(channel: ChannelEntity, title: String, startUtc: Long, endUtc: Long) {
-        val profile = profile ?: return
-        val provider = provider ?: return
+    fun playCatchup(channel: ChannelEntity, title: String, startUtc: Long, endUtc: Long) = guarded {
+        val profile = profile ?: return@guarded
+        val provider = provider ?: return@guarded
         saveProgress()
         pendingZap?.cancel()
         scope.launch {
@@ -189,11 +212,71 @@ class Playback @Inject constructor(
         }
     }
 
-    fun playMovie(streamId: Long, extension: String, title: String) =
+    fun playMovie(streamId: Long, extension: String, title: String) = guarded {
         playVideo(provider?.vodUrl(streamId, extension), title, null, WatchProgress.MOVIE, streamId)
+    }
 
-    fun playEpisode(episodeId: Long, extension: String, seriesName: String, episodeTitle: String) =
+    fun playEpisode(episodeId: Long, extension: String, seriesName: String, episodeTitle: String) = guarded {
         playVideo(provider?.episodeUrl(episodeId, extension), seriesName, episodeTitle, WatchProgress.EPISODE, episodeId)
+    }
+
+    /** A recording is a file on this device, so it can play while another recording is being made. */
+    fun playRecording(id: Long, file: File, title: String, channelName: String) =
+        playVideo(Uri.fromFile(file).toString(), title, channelName, WatchProgress.RECORDING, id)
+
+    /**
+     * Runs [action] unless it would end a recording, in which case the viewer is asked first.
+     * Tuning to the channel being recorded ([staysOn]) is always fine.
+     */
+    private fun guarded(staysOn: Long? = null, action: () -> Unit) {
+        val recording = engine.recordingTag.value
+        if (recording == null || recording == staysOn) action() else _pendingSwitch.value = action
+    }
+
+    /** The viewer chose to end the recording and carry on with what they asked for. */
+    fun confirmSwitch() {
+        val action = _pendingSwitch.value ?: return
+        _pendingSwitch.value = null
+        engine.stopRecording()
+        action()
+    }
+
+    fun cancelSwitch() {
+        _pendingSwitch.value = null
+    }
+
+    /**
+     * Starts downloading [streamId] with nothing on screen, for a scheduled recording while
+     * the app is not in use. Opening the app afterwards shows this channel.
+     */
+    fun capture(profile: Profile, streamId: Long) {
+        val provider = if (this.profile == profile) provider else null
+        if (this.profile == null || this.profile == profile) liveId = streamId
+        engine.capture((provider ?: providers.create(profile)).liveUrl(streamId))
+    }
+
+    /** Frees the provider connection after a recording made with nothing on screen. */
+    fun releaseIfHidden() {
+        if (!visible) engine.stop()
+    }
+
+    /** Puts the channel being recorded on screen, using the download that is already running. */
+    private fun adoptRecording(): Boolean {
+        val profile = profile ?: return false
+        val id = engine.recordingTag.value ?: return false
+        if (!engine.attach()) return false
+        liveId = id
+        val known = _shown.value?.takeIf { it.streamId == id }
+        _nowPlaying.value = known?.let { NowPlaying.Live(it) }
+        scope.launch {
+            val channel = repo.channel(profile.id, id)
+            if (channel != null && liveId == id && engine.recordingTag.value == id) {
+                _shown.value = channel
+                _nowPlaying.value = NowPlaying.Live(channel)
+            }
+        }
+        return true
+    }
 
     private fun playVideo(url: String?, title: String, subtitle: String?, kind: String, itemId: Long) {
         val profile = profile ?: return
@@ -210,6 +293,7 @@ class Playback @Inject constructor(
     /** Leaves a movie or catch-up and goes back to the live channel. */
     fun returnToLive() {
         saveProgress()
+        if (adoptRecording()) return
         val provider = provider ?: return
         val id = liveId
         val channel = _shown.value
@@ -224,13 +308,17 @@ class Playback @Inject constructor(
 
     /** App left the screen: free the provider connection. */
     fun onStop() {
+        visible = false
         stopped = true
         pendingZap?.cancel()
         saveProgress()
-        engine.stop()
+        _pendingSwitch.value = null
+        // A recording carries on with the picture off; anything else frees the connection.
+        if (engine.isRecording) engine.detach() else engine.stop()
     }
 
     fun onStart() {
+        visible = true
         if (!stopped) return
         stopped = false
         // Movies do not auto-resume after the app was left; live TV does.
@@ -242,6 +330,12 @@ class Playback @Inject constructor(
         val provider = provider ?: return
         if (channel.streamId == liveId && _nowPlaying.value is NowPlaying.Live) return
         saveProgress()
+        if (engine.recordingTag.value == channel.streamId) {
+            // Coming back to the channel being recorded from one of its own saved files.
+            _shown.value = channel
+            adoptRecording()
+            return
+        }
         if (liveId != channel.streamId) previousId = liveId
         liveId = channel.streamId
         _nowPlaying.value = NowPlaying.Live(channel)

@@ -80,6 +80,11 @@ class GuideState(nowSec: Long) {
     var hasFocus by mutableStateOf(false)
     var playingId by mutableLongStateOf(-1L)
     var favourites by mutableStateOf<Set<Long>>(emptySet())
+    /** Programmes being recorded or planned, as sorted [recordingKey]s: a plain array so drawing allocates nothing. */
+    var recordings by mutableStateOf(LongArray(0))
+
+    fun isRecording(streamId: Long, startUtc: Long): Boolean =
+        recordings.isNotEmpty() && java.util.Arrays.binarySearch(recordings, recordingKey(streamId, startUtc)) >= 0
 
     // Scroll positions: current values are animated towards the targets by the grid.
     var scrollY by mutableFloatStateOf(0f)
@@ -207,6 +212,9 @@ class GuideState(nowSec: Long) {
     val isSettled: Boolean get() = scrollY == targetScrollY && leftOffset == targetLeftOffset
 
     companion object {
+        /** Start times fit in 32 bits until 2106, which leaves the rest for the channel. */
+        fun recordingKey(streamId: Long, startUtc: Long): Long = (streamId shl 32) or (startUtc and 0xFFFFFFFFL)
+
         /** The ruler's step and the unit horizontal scrolling snaps to: 30 minutes. */
         const val SLOT = 1800L
         private const val SMOOTHING_SECONDS = 0.075f

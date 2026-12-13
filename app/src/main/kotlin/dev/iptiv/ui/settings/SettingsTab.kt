@@ -144,6 +144,7 @@ private fun LazyListScope.mainPage(vm: SettingsViewModel, current: Profile, open
             }
         }
     }
+    item(key = "recordings") { Choice("Recordings storage", s.recordingsMb) { "${it / 1024} GB" } }
     item(key = "debug") {
         val on by s.debugOverlay.flow.collectAsStateWithLifecycle()
         SettingRow("Playback statistics overlay", if (on) "On" else "Off") { s.debugOverlay.toggle() }

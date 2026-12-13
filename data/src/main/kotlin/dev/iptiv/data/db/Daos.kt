@@ -1,8 +1,10 @@
 package dev.iptiv.data.db
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import dev.iptiv.provider.ContentKind
 import kotlinx.coroutines.flow.Flow
@@ -324,4 +326,31 @@ interface SyncDao {
         val current = stateNow(profileId, kind) ?: SyncStateEntity(profileId, kind)
         upsertState(current.copy(lastError = error))
     }
+}
+
+@Dao
+interface RecordingDao {
+    @Insert suspend fun insert(row: RecordingEntity): Long
+
+    @Update suspend fun update(row: RecordingEntity)
+
+    @Query("DELETE FROM recording WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM recording WHERE id = :id")
+    suspend fun byId(id: Long): RecordingEntity?
+
+    @Query("SELECT * FROM recording WHERE profile_id = :profileId ORDER BY start_utc DESC")
+    fun all(profileId: Long): Flow<List<RecordingEntity>>
+
+    /** Every profile's rows in one state, soonest first. */
+    @Query("SELECT * FROM recording WHERE status = :status ORDER BY start_utc")
+    suspend fun inStatus(status: String): List<RecordingEntity>
+
+    /** Planned or running recordings that share any time with [from, to). */
+    @Query(
+        "SELECT * FROM recording WHERE status IN ('scheduled', 'recording') " +
+            "AND start_utc < :to AND end_utc > :from ORDER BY start_utc",
+    )
+    suspend fun overlapping(from: Long, to: Long): List<RecordingEntity>
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: plan a short recording from adb, to test recording with the screen off.
+             adb shell am broadcast -n tv.bigclassic/dev.iptiv.debug.DebugRecordReceiver -ei in 60 -ei for 60 -->
+        <receiver
+            android:name="dev.iptiv.debug.DebugRecordReceiver"
+            android:exported="true" />
+    </application>
+</manifest>
