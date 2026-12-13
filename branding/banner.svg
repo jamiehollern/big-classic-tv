@@ -1,25 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 640 360">
 <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A1F6E"/><stop offset="1" stop-color="#05040F"/></linearGradient>
-  <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFB020"/><stop offset="1" stop-color="#FF3D7F"/></linearGradient>
-  <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC44D"/><stop offset="1" stop-color="#F59A00"/></linearGradient>
-  <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6"><stop offset="0" stop-color="#FFB020" stop-opacity="0.22"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient>
+  <radialGradient id="bg" cx="0.5" cy="0.42" r="0.85"><stop offset="0" stop-color="#3B2A9E"/><stop offset="0.55" stop-color="#17103F"/><stop offset="1" stop-color="#05040F"/></radialGradient>
+  <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD25E"/><stop offset="0.45" stop-color="#FF9F1C"/><stop offset="1" stop-color="#FF3D7F"/></linearGradient>
+  <linearGradient id="bodyEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1B8"/><stop offset="1" stop-color="#B3124E"/></linearGradient>
+  <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFC53D"/><stop offset="1" stop-color="#FF3D7F"/></linearGradient>
+  <radialGradient id="glass" cx="0.35" cy="0.3" r="0.9"><stop offset="0" stop-color="#2B2470"/><stop offset="1" stop-color="#07061A"/></radialGradient>
+  <linearGradient id="glare" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  <clipPath id="screen"><rect x="-96" y="-46" width="152" height="118" rx="26"/></clipPath>
 </defs>
 <rect width="640" height="360" fill="url(#bg)"/>
-<rect width="640" height="360" fill="url(#glow)"/>
-<g transform="translate(150 190) scale(0.95)"><g id="tv">
-  <line x1="-34" y1="-98" x2="-4" y2="-62" stroke="#FFB020" stroke-width="9" stroke-linecap="round"/>
-  <line x1="40" y1="-106" x2="6" y2="-62" stroke="#FFB020" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="-34" cy="-98" r="8" fill="#FFD27A"/><circle cx="40" cy="-106" r="8" fill="#FFD27A"/>
-  <rect x="-112" y="-62" width="224" height="150" rx="34" fill="url(#amber)"/>
-  <rect x="-94" y="-44" width="150" height="114" rx="22" fill="#0B1020"/>
-  <circle cx="84" cy="-18" r="10" fill="#0B1020"/><circle cx="84" cy="14" r="10" fill="#0B1020"/>
-  <rect x="76" y="38" width="16" height="6" rx="3" fill="#0B1020"/><rect x="76" y="50" width="16" height="6" rx="3" fill="#0B1020"/>
-  <text x="-19" y="34" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="62" fill="#FFB020" letter-spacing="-3">BC</text>
-  <rect x="-70" y="88" width="20" height="16" rx="5" fill="#C97F00"/><rect x="50" y="88" width="20" height="16" rx="5" fill="#C97F00"/>
+<path d="M160,180 L920.0,180.0 L917.7,239.6 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L889.2,394.1 L870.2,450.7 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L799.4,590.9 L765.1,639.8 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L657.7,754.4 L611.1,791.6 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L475.7,871.3 L420.5,894.0 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L268.2,932.3 L208.8,938.4 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L51.8,932.3 L-6.8,921.5 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-155.7,871.3 L-209.0,844.4 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-337.7,754.4 L-381.2,713.6 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-479.4,590.9 L-509.6,539.5 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-569.2,394.1 L-583.8,336.2 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-600.0,180.0 L-597.7,120.4 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-569.2,-34.1 L-550.2,-90.7 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-479.4,-230.9 L-445.1,-279.8 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-337.7,-394.4 L-291.1,-431.6 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L-155.7,-511.3 L-100.5,-534.0 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L51.8,-572.3 L111.2,-578.4 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L268.2,-572.3 L326.8,-561.5 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L475.7,-511.3 L529.0,-484.4 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L657.7,-394.4 L701.2,-353.6 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L799.4,-230.9 L829.6,-179.5 Z" fill="#FFFFFF" opacity="0.045"/><path d="M160,180 L889.2,-34.1 L903.8,23.8 Z" fill="#FFFFFF" opacity="0.045"/>
+<circle cx="160" cy="186" r="130" fill="#7A4DFF" opacity="0.35" filter="url(#soft)"/>
+<g opacity="0.9"><rect x="0" y="326" width="640" height="7" fill="#FFC53D"/><rect x="0" y="333" width="640" height="7" fill="#FF9F1C"/><rect x="0" y="340" width="640" height="7" fill="#FF3D7F"/><rect x="0" y="347" width="640" height="13" fill="#7A4DFF"/></g>
+<path d="M300,50 Q300,60 310,60 Q300,60 300,70 Q300,60 290,60 Q300,60 300,50 Z" fill="#FFF3C4"/><path d="M590,57 Q590,70 603,70 Q590,70 590,83 Q590,70 577,70 Q590,70 590,57 Z" fill="#35D0FF"/><path d="M44,48 Q44,56 52,56 Q44,56 44,64 Q44,56 36,56 Q44,56 44,48 Z" fill="#FF8FB5"/><path d="M604,272 Q604,280 612,280 Q604,280 604,288 Q604,280 596,280 Q604,280 604,272 Z" fill="#FFF3C4"/>
+<g transform="translate(160 186) scale(1.02)"><g>
+  <ellipse cx="0" cy="118" rx="120" ry="14" fill="#000" opacity="0.45" filter="url(#glow)"/>
+  <rect x="-116" y="-66" width="232" height="158" rx="40" fill="#FF3D7F" opacity="0.55" filter="url(#soft)"/>
+  <line x1="-40" y1="-112" x2="-6" y2="-66" stroke="#FFD25E" stroke-width="9" stroke-linecap="round"/>
+  <line x1="46" y1="-120" x2="8" y2="-66" stroke="#FFD25E" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="-40" cy="-112" r="10" fill="#FF3D7F"/><circle cx="46" cy="-120" r="10" fill="#35D0FF"/>
+  <rect x="-72" y="88" width="24" height="20" rx="6" fill="#8E1247"/><rect x="48" y="88" width="24" height="20" rx="6" fill="#8E1247"/>
+  <rect x="-116" y="-66" width="232" height="158" rx="40" fill="url(#bodyEdge)"/>
+  <rect x="-112" y="-62" width="224" height="150" rx="36" fill="url(#body)"/>
+  <rect x="-100" y="-50" width="160" height="126" rx="30" fill="#2A0B33" opacity="0.55"/>
+  <rect x="-96" y="-46" width="152" height="118" rx="26" fill="url(#glass)"/>
+  <g clip-path="url(#screen)">
+    <g opacity="0.9"><rect x="-96" y="46" width="26" height="30" fill="#FFC53D"/><rect x="-70" y="46" width="26" height="30" fill="#35D0FF"/><rect x="-44" y="46" width="26" height="30" fill="#4CE0A0"/><rect x="-18" y="46" width="26" height="30" fill="#FF3D7F"/><rect x="8" y="46" width="26" height="30" fill="#7A4DFF"/><rect x="34" y="46" width="26" height="30" fill="#F4F3FF"/></g>
+    <text x="-20" y="30" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="66" fill="#FF3D7F" letter-spacing="-3" filter="url(#glow)" opacity="0.9">BC</text>
+    <text x="-20" y="30" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="66" fill="url(#brand)" letter-spacing="-3">BC</text>
+    <g opacity="0.10" fill="#000"><rect x="-96" y="-46" width="152" height="2"/><rect x="-96" y="-40" width="152" height="2"/><rect x="-96" y="-34" width="152" height="2"/><rect x="-96" y="-28" width="152" height="2"/><rect x="-96" y="-22" width="152" height="2"/><rect x="-96" y="-16" width="152" height="2"/><rect x="-96" y="-10" width="152" height="2"/><rect x="-96" y="-4" width="152" height="2"/><rect x="-96" y="2" width="152" height="2"/><rect x="-96" y="8" width="152" height="2"/><rect x="-96" y="14" width="152" height="2"/><rect x="-96" y="20" width="152" height="2"/><rect x="-96" y="26" width="152" height="2"/><rect x="-96" y="32" width="152" height="2"/><rect x="-96" y="38" width="152" height="2"/><rect x="-96" y="44" width="152" height="2"/><rect x="-96" y="50" width="152" height="2"/><rect x="-96" y="56" width="152" height="2"/><rect x="-96" y="62" width="152" height="2"/><rect x="-96" y="68" width="152" height="2"/></g>
+    <path d="M-96,-46 h152 v20 Q-20,-10 -96,30 Z" fill="url(#glare)"/>
+  </g>
+  <circle cx="86" cy="-22" r="13" fill="#2A0B33"/><circle cx="86" cy="-22" r="7" fill="#FFD25E"/>
+  <circle cx="86" cy="14" r="13" fill="#2A0B33"/><circle cx="86" cy="14" r="7" fill="#35D0FF"/>
+  <rect x="74" y="40" width="24" height="5" rx="2.5" fill="#2A0B33"/><rect x="74" y="51" width="24" height="5" rx="2.5" fill="#2A0B33"/><rect x="74" y="62" width="24" height="5" rx="2.5" fill="#2A0B33"/>
 </g></g>
-<text x="290" y="158" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="60" fill="#F4F3FF" letter-spacing="-2">BIG</text>
-<text x="290" y="220" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="60" fill="url(#brand)" letter-spacing="-2">CLASSIC</text>
-<rect x="292" y="240" width="92" height="46" rx="10" fill="#FF3D7F"/>
-<text x="338" y="276" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="36" fill="#05040F">TV</text>
+<text x="306" y="150" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="64" fill="#FF3D7F" letter-spacing="-2" filter="url(#glow)" opacity="0.55">BIG</text>
+<text x="306" y="150" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="64" fill="#F4F3FF" letter-spacing="-2">BIG</text>
+<text x="306" y="216" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="64" fill="url(#brand)" letter-spacing="-2">CLASSIC</text>
+<rect x="308" y="236" width="96" height="48" rx="12" fill="#FF3D7F"/>
+<text x="356" y="273" text-anchor="middle" font-family="Arial Black, Helvetica Neue, Arial" font-weight="900" font-size="38" fill="#05040F">TV</text>
 </svg>

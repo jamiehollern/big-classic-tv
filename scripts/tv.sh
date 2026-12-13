@@ -12,7 +12,8 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:=/opt/homebrew/share/android-commandlinetools}"
 export JAVA_HOME ANDROID_HOME
 
-APP_ID=dev.iptiv
+APP_ID=tv.bigclassic
+ACTIVITY=$APP_ID/dev.iptiv.MainActivity
 DEVICE_FILE=.device
 
 target() {
@@ -51,10 +52,10 @@ case "$cmd" in
     # Baseline Profile from a sideloaded APK, so this is what makes startup fast.
     [[ $variant == release ]] && adb -s "$s" shell cmd package compile -m speed -f "$APP_ID" >/dev/null && echo "Compiled."
     if [[ $cmd == run ]]; then
-      adb -s "$s" shell am start -n "$APP_ID/.MainActivity" ${MUTE:+--ez mute true} >/dev/null && echo "Launched."
+      adb -s "$s" shell am start -n "$ACTIVITY" ${MUTE:+--ez mute true} >/dev/null && echo "Launched."
     fi
     ;;
-  launch) adb -s "$(target)" shell am start -n "$APP_ID/.MainActivity" ${MUTE:+--ez mute true} ;;
+  launch) adb -s "$(target)" shell am start -n "$ACTIVITY" ${MUTE:+--ez mute true} ;;
   stop)   adb -s "$(target)" shell am force-stop "$APP_ID" ;;
   log)    s="$(target)"; adb -s "$s" logcat --pid="$(adb -s "$s" shell pidof "$APP_ID" | tr -d '\r')" ;;
   key)    adb -s "$(target)" shell input keyevent "${1:?usage: scripts/tv.sh key KEYCODE_...}" ;;

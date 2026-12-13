@@ -1,7 +1,9 @@
 # Big Classic TV (codename iptiv)
 
 Native Android TV IPTV client for an Amazon Fire TV Cube. Sideload only. The app is called **Big Classic TV** on
-screen; the package, application id and module names stay `dev.iptiv` so installs keep the saved sign-in.
+screen. The application id is `tv.bigclassic`; the code package and module names stay `dev.iptiv`, so the
+activity is `tv.bigclassic/dev.iptiv.MainActivity`. Never change the application id again: it deletes the
+saved sign-in, and Fire OS keeps the name and tile it first saw for an id (which is why it was changed once).
 Icon and banner sources are in `branding/` (render with `rsvg-convert` into `app/src/main/res/drawable-nodpi`).
 The actual device (checked over adb) is a Fire TV Cube 3rd gen, model `AFTGAZL`: **Fire OS 7.7, Android 9,
 API 28, 32-bit only (`armeabi-v7a`)**, not Fire OS 8. Anything that needs API 29+ must have a fallback.
@@ -48,7 +50,7 @@ local-network access for an adb daemon started from the PhpStorm/Claude session.
 | `:player` | The ExoPlayer instance, LoadControl, zap controller, preload gate, metrics. | `:data` |
 | `:baselineprofile` | Baseline Profile generator and Macrobenchmarks. | `:app` |
 
-Package root is `dev.iptiv`. Application id is `dev.iptiv`.
+Package root is `dev.iptiv`. Application id is `tv.bigclassic`.
 
 ## Conventions
 

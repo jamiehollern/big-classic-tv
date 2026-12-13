@@ -212,6 +212,8 @@ private fun Status(vm: SettingsViewModel, current: Profile, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(current.name, color = IptivColors.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        // The address typed at sign-in, so it can be found again. No username or password.
+        Fact("Server", current.host)
         Fact("Account", account?.status ?: "Unknown")
         Fact("Expires", account?.expiresAt?.let(Formats::date) ?: "No expiry given")
         Fact("Streams at once", account?.maxConnections?.toString() ?: "–")

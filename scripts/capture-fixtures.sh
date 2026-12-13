@@ -7,11 +7,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 serial="$(cat .device)"
-remote=/sdcard/Android/data/dev.iptiv/files/fixtures
+remote=/sdcard/Android/data/tv.bigclassic/files/fixtures
 
-adb -s "$serial" shell pm path dev.iptiv >/dev/null || { echo "Install the debug build first: scripts/tv.sh run" >&2; exit 1; }
+adb -s "$serial" shell pm path tv.bigclassic >/dev/null || { echo "Install the debug build first: scripts/tv.sh run" >&2; exit 1; }
 adb -s "$serial" logcat -c
-adb -s "$serial" shell am broadcast --include-stopped-packages -n dev.iptiv/dev.iptiv.data.debug.FixtureCaptureReceiver >/dev/null
+adb -s "$serial" shell am broadcast --include-stopped-packages -n tv.bigclassic/dev.iptiv.data.debug.FixtureCaptureReceiver >/dev/null
 echo "Capturing (the guide download takes a minute)…"
 for _ in $(seq 1 90); do
   line="$(adb -s "$serial" logcat -d -s BigClassic:I | grep 'fixtures:' | tail -1 || true)"

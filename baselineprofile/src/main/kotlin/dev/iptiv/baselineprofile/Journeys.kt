@@ -4,7 +4,7 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.benchmark.macro.MacrobenchmarkScope
 
-const val APP = "dev.iptiv"
+const val APP = "tv.bigclassic"
 
 /** Starts the app with the sound off: these run unattended. A profile must already be signed in. */
 fun MacrobenchmarkScope.launchMuted() {

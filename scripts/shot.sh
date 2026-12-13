@@ -7,7 +7,7 @@ serial="$(cat .device)"
 name="${1:?usage: scripts/shot.sh <name> [output-dir]}"
 out="${2:-build/shots}"
 mkdir -p "$out"
-adb -s "$serial" shell am start -n dev.iptiv/.MainActivity --es shot "$name" >/dev/null
+adb -s "$serial" shell am start -n tv.bigclassic/dev.iptiv.MainActivity --es shot "$name" >/dev/null
 sleep 1.5
-adb -s "$serial" pull "/sdcard/Android/data/dev.iptiv/files/shots/$name.png" "$out/$name.png" >/dev/null
+adb -s "$serial" pull "/sdcard/Android/data/tv.bigclassic/files/shots/$name.png" "$out/$name.png" >/dev/null
 echo "$out/$name.png"
