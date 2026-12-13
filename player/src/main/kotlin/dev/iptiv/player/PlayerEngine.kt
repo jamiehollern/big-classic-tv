@@ -353,8 +353,8 @@ class PlayerEngine @Inject constructor(
      * Rewind ([direction] -1) or fast forward (+1). The picture is held and the position moves
      * at 1x; each further call in the same direction is the next of [SCAN_SPEEDS], and a call
      * in the other direction turns round at 1x. [endScan] plays from wherever it has got to.
-     * A raw transport stream can't be played backwards or fast, so the picture follows as a
-     * run of stills, and only for what is on this device (live TV and recordings).
+     * Nothing here can be played backwards or fast with hardware decoding, so the picture
+     * follows as a run of stills.
      */
     fun scan(direction: Int) {
         val current = _scanSpeed.value
@@ -447,8 +447,15 @@ class PlayerEngine @Inject constructor(
         stillPending = false
     }
 
-    /** Stills cost a request each, so only what is already on this device gets them: never a second network stream. */
-    private val stillsAllowed: Boolean get() = if (live) buffer != null else url?.startsWith("file:") == true
+    /** Live TV played straight from the network can't be searched at all, so it has no stills either. */
+    private val stillsAllowed: Boolean get() = !live || buffer != null
+
+    /**
+     * A still from the provider is a new request, made after the last one was closed, so the
+     * account's one stream is never exceeded; they are paced so the provider is not hammered.
+     */
+    private val stillEveryMs: Long
+        get() = if (live || url?.startsWith("file:") == true) STILL_EVERY_MS else STILL_EVERY_NETWORK_MS
 
     /**
      * Puts the frame at [target] on screen without playing. One at a time: the next is asked
@@ -458,7 +465,7 @@ class PlayerEngine @Inject constructor(
         if (!stillsAllowed) return
         val now = SystemClock.elapsedRealtime()
         if (stillPending && now - stillRequestedAt < STILL_TIMEOUT_MS) return
-        if (now - stillRequestedAt < STILL_EVERY_MS) return
+        if (now - stillRequestedAt < stillEveryMs) return
         if (kotlin.math.abs(target - stillAtMs) < STILL_MIN_MOVE_MS) return
         stillPending = true
         stillShown = true
@@ -694,6 +701,7 @@ class PlayerEngine @Inject constructor(
         const val SCAN_TICK_MS = 50L
         /** Stills during a search: no more often than this, and only once the position has moved this far. */
         const val STILL_EVERY_MS = 150L
+        const val STILL_EVERY_NETWORK_MS = 500L
         const val STILL_MIN_MOVE_MS = 1_000L
         /** A still that has not been drawn by now is given up on and the next one asked for. */
         const val STILL_TIMEOUT_MS = 1_500L

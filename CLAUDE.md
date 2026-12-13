@@ -152,8 +152,9 @@ at a byte offset looked up by arrival time; that takes about as long as a zap. S
 are a search (`PlayerEngine.scan`): the position on the bar moves at 1×, 2×, 4× or 10× (one step per
 press), and Play or OK restarts the player there. While it moves, the paused player is restarted at the new
 offset to show a still, the next one only after the last was drawn (logged as `search: N stills in Nms`;
-about 3 a second on the Cube). Video uses the same search, with stills only for local files (recordings):
-never for anything that would cost a request to the provider. Changing channel deletes the
+3-4 a second on the Cube). Video uses the same search by seeking to the nearest keyframe; for movies and
+series each still is a new request to the provider after the last has closed, paced to about one a second
+(measured 13 Dec 2026: 17 stills in 19 s on an HEVC movie, none refused). Changing channel deletes the
 buffer. Setting the limit to Off plays straight from the network, as before. Measured with the buffer on:
 zap 530-800ms, the same as without it.
 
