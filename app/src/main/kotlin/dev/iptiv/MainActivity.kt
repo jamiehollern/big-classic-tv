@@ -23,6 +23,10 @@ import dev.iptiv.ui.RootState
 import dev.iptiv.ui.RootViewModel
 import dev.iptiv.ui.TvShell
 import dev.iptiv.ui.setup.ProfileSetupScreen
+import dev.iptiv.ui.setup.FirstRunScreen
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.iptiv.ui.theme.IptivTheme
 
 @AndroidEntryPoint
@@ -44,6 +48,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // `--ez mute true` on the launch intent silences playback, for unattended testing.
         val mute = intent?.getBooleanExtra("mute", false) == true
+        // `--ez firstrun true` shows the first-run screen for a profile that is already set up, to look at it.
+        val previewFirstRun = intent?.getBooleanExtra("firstrun", false) == true
         setContent {
             IptivTheme {
                 val root: RootViewModel = viewModel()
@@ -65,7 +71,10 @@ class MainActivity : ComponentActivity() {
                                 BackHandler { root.addingProfile.value = false }
                                 ProfileSetupScreen()
                             } else {
-                                TvShell(s.profile, mute, onAddProfile = { root.addingProfile.value = true })
+                                // Read from preferences, so a normal start goes straight to the picture.
+                                var setUp by remember(s.profile.id) { mutableStateOf(root.isSetUp(s.profile.id) && !previewFirstRun) }
+                                if (setUp) TvShell(s.profile, mute, onAddProfile = { root.addingProfile.value = true })
+                                else FirstRunScreen(s.profile, onDone = { setUp = true }, preview = previewFirstRun)
                             }
                         }
                     }

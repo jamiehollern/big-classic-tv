@@ -113,7 +113,8 @@ fun RecordingsTab(contentFocus: FocusRequester, onWatch: () -> Unit, vm: Recordi
             }
         }
         LazyColumn(
-            Modifier.fillMaxSize().padding(top = 12.dp, end = HomeDimens.PreviewWidth + 24.dp)
+            // The list starts below the live picture, so it can use the full width.
+            Modifier.fillMaxSize().padding(top = 12.dp)
                 .focusRequester(contentFocus).focusRestorer(),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -133,12 +134,12 @@ fun RecordingsTab(contentFocus: FocusRequester, onWatch: () -> Unit, vm: Recordi
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            recording.channelName, Modifier.width(190.dp), style = MaterialTheme.typography.bodyMedium,
+                            recording.channelName, Modifier.width(170.dp), style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             "${Formats.day(recording.startUtc)}  ${Formats.time(recording.startUtc)}",
-                            Modifier.width(150.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         )
                         Text(
                             when (recording.status) {
@@ -146,7 +147,7 @@ fun RecordingsTab(contentFocus: FocusRequester, onWatch: () -> Unit, vm: Recordi
                                 RecordingStatus.RECORDING -> size(liveBytes)
                                 else -> ""
                             },
-                            Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         )
                     }
                 }
@@ -164,7 +165,7 @@ private fun StatusBadge(status: String) {
         RecordingStatus.MISSED -> "MISSED" to IptivColors.TextFaint
         else -> "FAILED" to IptivColors.Bad
     }
-    Row(Modifier.width(104.dp)) { Badge(text, color) }
+    Row(Modifier.width(88.dp)) { Badge(text, color) }
 }
 
 private fun describe(recording: RecordingEntity): String {

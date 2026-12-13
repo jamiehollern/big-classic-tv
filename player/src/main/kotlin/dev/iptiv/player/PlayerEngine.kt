@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -373,7 +374,7 @@ class PlayerEngine @Inject constructor(
     private fun build(): ExoPlayer {
         playerBuilt = true
         val network = OkHttpDataSource.Factory(streamClient)
-        val sources = DataSource.Factory { RoutingDataSource(network.createDataSource(), TimeshiftDataSource { buffer }) }
+        val sources = DataSource.Factory { RoutingDataSource(network.createDataSource(), TimeshiftDataSource { buffer }, FileDataSource()) }
         val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
             // Start on the first decodable frame instead of waiting for a full keyframe.
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or

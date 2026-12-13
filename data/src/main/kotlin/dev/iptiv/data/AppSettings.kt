@@ -69,6 +69,11 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     val recordingsMb = IntSetting("recordings_mb", 4096, listOf(1024, 2048, 4096))
     val debugOverlay = BoolSetting("debug_overlay", false)
 
+    /** True once a profile's channel list has been downloaded for the first time. */
+    fun isSetUp(profileId: Long): Boolean = prefs.getBoolean("set_up_$profileId", false)
+
+    fun markSetUp(profileId: Long) = prefs.edit().putBoolean("set_up_$profileId", true).apply()
+
     data class LastChannel(val streamId: Long, val lineupKey: String?)
 
     fun lastChannel(profileId: Long): LastChannel? {

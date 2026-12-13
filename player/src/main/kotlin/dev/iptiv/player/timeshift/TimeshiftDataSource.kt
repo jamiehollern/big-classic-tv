@@ -49,17 +49,26 @@ class TimeshiftDataSource(private val buffer: () -> LiveBuffer?) : BaseDataSourc
     }
 }
 
-/** Sends `timeshift:` URIs to the live buffer and everything else to [network]. */
-class RoutingDataSource(private val network: DataSource, private val timeshift: DataSource) : DataSource {
+/** Sends `timeshift:` URIs to the live buffer, `file:` URIs (recordings) to [file] and everything else to [network]. */
+class RoutingDataSource(
+    private val network: DataSource,
+    private val timeshift: DataSource,
+    private val file: DataSource,
+) : DataSource {
     private var current: DataSource? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         network.addTransferListener(transferListener)
         timeshift.addTransferListener(transferListener)
+        file.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val chosen = if (dataSpec.uri.scheme == TimeshiftDataSource.SCHEME) timeshift else network
+        val chosen = when (dataSpec.uri.scheme) {
+            TimeshiftDataSource.SCHEME -> timeshift
+            "file" -> file
+            else -> network
+        }
         current = chosen
         return chosen.open(dataSpec)
     }

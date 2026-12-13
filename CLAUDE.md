@@ -119,6 +119,10 @@ deletes the saved sign-in. The Baseline Profile generator needs API 33+ or a roo
 - `TvShell` owns the one video surface. Full-screen viewing is `PlayerScreen`; everything else is `HomeScreen`,
   one tab bar (TV Guide, Movies, Series, Recordings, Search, Settings) with the live picture kept in the top-right corner.
 - Back climbs one level: details page, then tab content, then the tab bar, then live TV. Menu toggles Home.
+- A profile whose channels have never been downloaded gets `FirstRunScreen` (progress of the first
+  refresh, leaves by itself when channels, movies and series are in). Whether to show it is one
+  SharedPreferences flag (`AppSettings.isSetUp`), read synchronously, so every later start still goes
+  straight to `TvShell`. `am start … --ez firstrun true` previews it on a profile that is already set up.
 - Questions (record options, "stop recording?", a planned recording coming due) are `Choices` shown through
   the one `DialogHost` in `TvShell` (`LocalDialogs`). It moves focus itself so it can't leak into the screen
   underneath, and hands focus back through `refocus`, which the screen on top registers.

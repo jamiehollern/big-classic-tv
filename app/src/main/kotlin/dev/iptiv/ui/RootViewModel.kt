@@ -3,6 +3,7 @@ package dev.iptiv.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.iptiv.data.AppSettings
 import dev.iptiv.data.profile.Profile
 import dev.iptiv.data.profile.ProfileRepository
 import dev.iptiv.data.sync.SyncScheduler
@@ -23,7 +24,11 @@ sealed interface RootState {
 class RootViewModel @Inject constructor(
     profiles: ProfileRepository,
     private val scheduler: SyncScheduler,
+    private val settings: AppSettings,
 ) : ViewModel() {
+    /** False only for a profile whose channels have never been downloaded: it gets the first-run screen. */
+    fun isSetUp(profileId: Long): Boolean = settings.isSetUp(profileId)
+
     val state: StateFlow<RootState> = profiles.active
         .map { if (it == null) RootState.NoProfile else RootState.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.Loading)
