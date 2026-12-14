@@ -14,6 +14,9 @@ import dev.iptiv.data.db.SyncStateEntity
 import dev.iptiv.data.epg.EpgRepository
 import dev.iptiv.data.profile.Profile
 import dev.iptiv.data.profile.ProfileRepository
+import dev.iptiv.data.profile.Viewer
+import dev.iptiv.data.profile.ViewerRepository
+import kotlinx.coroutines.flow.map
 import dev.iptiv.data.sync.SyncScheduler
 import dev.iptiv.playback.Playback
 import dev.iptiv.provider.ContentKind
@@ -36,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     private val epg: EpgRepository,
     private val profileRepo: ProfileRepository,
     private val scheduler: SyncScheduler,
+    private val viewerRepo: ViewerRepository,
 ) : ViewModel() {
     private val profileId = playback.currentProfileId
 
@@ -65,4 +69,48 @@ class SettingsViewModel @Inject constructor(
 
     fun switchTo(profile: Profile) = viewModelScope.launch { profileRepo.setActive(profile.id) }
     fun remove(profile: Profile) = viewModelScope.launch { profileRepo.remove(profile.id) }
+
+    // --- viewers ---
+
+    val viewers: StateFlow<List<Viewer>> =
+        viewerRepo.viewers.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val startViewerId: StateFlow<Long?> =
+        viewerRepo.startViewerId.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Every category of [kind], hidden or not. */
+    fun categoriesOf(kind: ContentKind): Flow<List<CategoryEntity>> =
+        profileId.filterNotNull().flatMapLatest { catalogue.allCategories(it, kind) }
+
+    /** Ids of the categories of [kind] that [viewerId] may watch. */
+    fun allowed(viewerId: Long, kind: ContentKind): Flow<Set<String>> =
+        profileId.filterNotNull().flatMapLatest { viewerRepo.allowed(it, viewerId, kind) }.map { it.toHashSet() }
+
+    fun setAllowed(viewerId: Long, kind: ContentKind, categoryId: String, allowed: Boolean) {
+        val id = profileId.value ?: return
+        viewModelScope.launch { viewerRepo.setAllowed(id, viewerId, kind, categoryId, allowed) }
+    }
+
+    fun setAllAllowed(viewerId: Long, kind: ContentKind, allowed: Boolean) {
+        val id = profileId.value ?: return
+        viewModelScope.launch { viewerRepo.setAllAllowed(id, viewerId, kind, allowed) }
+    }
+
+    fun addViewer(name: String, then: (Viewer) -> Unit) = viewModelScope.launch { then(viewerRepo.add(name)) }
+    fun renameViewer(id: Long, name: String) = viewModelScope.launch { viewerRepo.rename(id, name) }
+    fun setPin(id: Long, pin: String?) = viewModelScope.launch { viewerRepo.setPin(id, pin) }
+
+    /** [done] gets false when the change was refused: one viewer has to stay without a limit. */
+    fun setLimited(id: Long, limited: Boolean, done: (Boolean) -> Unit) {
+        val profile = profileId.value ?: return
+        viewModelScope.launch { done(viewerRepo.setLimited(id, limited, profile)) }
+    }
+
+    fun removeViewer(id: Long, done: (Boolean) -> Unit) = viewModelScope.launch { done(viewerRepo.remove(id)) }
+
+    /** Steps "start as" through: whoever was last, then each viewer. */
+    fun cycleStartViewer() {
+        val ids = listOf<Long?>(null) + viewers.value.map { it.id }
+        val next = ids[(ids.indexOf(startViewerId.value) + 1).mod(ids.size)]
+        viewModelScope.launch { viewerRepo.setStartViewer(next) }
+    }
 }

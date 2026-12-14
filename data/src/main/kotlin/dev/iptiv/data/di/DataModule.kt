@@ -42,7 +42,7 @@ internal object DataModule {
         Room.databaseBuilder(context, IptivDatabase::class.java, "iptiv.db")
             // Until the first real release the schema is still moving; after that, migrations only.
             .fallbackToDestructiveMigration(dropAllTables = true)
-            .addMigrations(IptivDatabase.MIGRATION_2_3)
+            .addMigrations(IptivDatabase.MIGRATION_2_3, IptivDatabase.MIGRATION_3_4)
             // SQLite shipped with the app, not the system one. The system path reads big results
             // through 2MB cursor windows and crashes ("Couldn't read row N") when a sync writes
             // while the 11k-channel list is being read; the bundled driver steps rows directly.

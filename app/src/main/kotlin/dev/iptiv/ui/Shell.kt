@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.iptiv.data.profile.Profile
+import dev.iptiv.data.profile.Viewer
+import dev.iptiv.data.profile.Who
 import dev.iptiv.player.PlayerEngine
 import dev.iptiv.ui.guide.GuideViewModel
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,11 +43,11 @@ import dev.iptiv.ui.player.PlayerViewModel
  * player controls or the home screen are drawn on top of it.
  */
 @Composable
-fun TvShell(profile: Profile, mute: Boolean, onAddProfile: () -> Unit) {
+fun TvShell(profile: Profile, viewer: Viewer, mute: Boolean, onAddProfile: () -> Unit, onSwitchViewer: () -> Unit) {
     val vm: PlayerViewModel = viewModel()
     // Bind during the first composition, not after it: playback starts a frame sooner.
-    remember(profile) {
-        vm.playback.bind(profile)
+    remember(profile, viewer.id, viewer.limited) {
+        vm.playback.bind(profile, Who(viewer.id, if (viewer.limited) viewer.id else 0))
         if (mute) vm.engine.volume = 0f
         profile.id
     }
@@ -76,6 +78,8 @@ fun TvShell(profile: Profile, mute: Boolean, onAddProfile: () -> Unit) {
             }
             HomeScreen(
                 profile = profile,
+                viewer = viewer,
+                onSwitchViewer = onSwitchViewer,
                 video = { modifier -> VideoSurface(vm.engine, modifier) },
                 onWatch = { home = false },
                 onAddProfile = onAddProfile,

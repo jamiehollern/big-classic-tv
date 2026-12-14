@@ -44,6 +44,8 @@ data class VodItem(
     val rating: Double?,
     /** Epoch seconds. */
     val addedAt: Long?,
+    /** Year of release, when the provider says or the name ends in one. */
+    val year: Int? = null,
 )
 
 data class SeriesItem(
@@ -55,6 +57,8 @@ data class SeriesItem(
     val rating: Double?,
     /** Epoch seconds. */
     val lastModified: Long?,
+    /** Year of first release, when the provider says or the name ends in one. */
+    val year: Int? = null,
 )
 
 data class Episode(

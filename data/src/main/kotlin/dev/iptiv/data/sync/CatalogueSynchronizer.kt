@@ -92,7 +92,7 @@ class CatalogueSynchronizer internal constructor(
                 VodEntity(
                     profileId = id, streamId = v.streamId, sortIndex = index++, name = v.name, poster = v.poster,
                     categoryId = v.categoryId, extension = v.extension, rating = v.rating, addedAt = v.addedAt,
-                    syncStamp = stamp,
+                    syncStamp = stamp, year = v.year,
                 )
             })
         }
@@ -109,7 +109,7 @@ class CatalogueSynchronizer internal constructor(
                 SeriesEntity(
                     profileId = id, seriesId = s.seriesId, sortIndex = index++, name = s.name, cover = s.cover,
                     categoryId = s.categoryId, plot = s.plot, rating = s.rating, lastModified = s.lastModified,
-                    syncStamp = stamp,
+                    syncStamp = stamp, year = s.year,
                 )
             })
         }

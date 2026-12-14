@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.iptiv.data.profile.Profile
+import dev.iptiv.data.profile.Viewer
 import dev.iptiv.ui.common.FocusPlate
 import dev.iptiv.ui.guide.GuideTab
 import dev.iptiv.ui.search.SearchTab
@@ -83,7 +84,14 @@ enum class HomeTab(val label: String) {
  * @param onWatch leaves for full-screen viewing.
  */
 @Composable
-fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch: () -> Unit, onAddProfile: () -> Unit) {
+fun HomeScreen(
+    profile: Profile,
+    viewer: Viewer,
+    video: @Composable (Modifier) -> Unit,
+    onWatch: () -> Unit,
+    onAddProfile: () -> Unit,
+    onSwitchViewer: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Guide) }
     var detail by remember { mutableStateOf<DetailTarget?>(null) }
     val contentFocus = remember { FocusRequester() }
@@ -181,7 +189,7 @@ fun HomeScreen(profile: Profile, video: @Composable (Modifier) -> Unit, onWatch:
                         HomeTab.Series -> VodTab(vod.series, contentFocus) { detail = it }
                         HomeTab.Recordings -> RecordingsTab(contentFocus, onWatch, recordings)
                         HomeTab.Search -> SearchTab(contentFocus, onWatch, onOpen = { detail = it })
-                        HomeTab.Settings -> SettingsTab(profile, contentFocus, onAddProfile)
+                        HomeTab.Settings -> SettingsTab(profile, viewer, contentFocus, onAddProfile, onSwitchViewer)
                     }
                 }
             }

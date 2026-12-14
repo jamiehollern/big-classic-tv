@@ -4,13 +4,14 @@ import dev.iptiv.data.db.EpgDao
 import dev.iptiv.data.db.EpgMetaEntity
 import dev.iptiv.data.db.ProgrammeHit
 import dev.iptiv.data.db.ProgrammeRow
+import dev.iptiv.data.profile.ViewerRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Local programme data. Every call is a Room query; none touches the network. */
 @Singleton
-class EpgRepository @Inject constructor(private val dao: EpgDao) {
+class EpgRepository @Inject constructor(private val dao: EpgDao, private val viewers: ViewerRepository) {
 
     /** The programme on now (if known) followed by what comes next. */
     suspend fun nowAndNext(profileId: Long, epgChannelId: String?, limit: Int = 2): List<ProgrammeRow> {
@@ -38,7 +39,7 @@ class EpgRepository @Inject constructor(private val dao: EpgDao) {
     }
 
     suspend fun search(profileId: Long, query: String, limit: Int = 40): List<ProgrammeHit> =
-        dao.searchProgrammes(profileId, query, nowSec(), limit)
+        dao.searchProgrammes(profileId, query, nowSec(), limit, viewers.who.value.filterId)
 
     fun meta(profileId: Long): Flow<EpgMetaEntity?> = dao.meta(profileId)
     fun programmeCount(profileId: Long): Flow<Int> = dao.programmeCount(profileId)

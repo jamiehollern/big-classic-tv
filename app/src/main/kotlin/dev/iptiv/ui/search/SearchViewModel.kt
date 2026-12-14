@@ -7,6 +7,8 @@ import dev.iptiv.data.catalogue.CatalogueRepository
 import dev.iptiv.data.db.ChannelEntity
 import dev.iptiv.data.db.ProgrammeHit
 import dev.iptiv.data.epg.EpgRepository
+import dev.iptiv.data.profile.ViewerRepository
+import kotlinx.coroutines.flow.combine
 import dev.iptiv.data.vod.VodRepository
 import dev.iptiv.playback.Playback
 import dev.iptiv.ui.vod.Poster
@@ -41,11 +43,12 @@ class SearchViewModel @Inject constructor(
     private val catalogue: CatalogueRepository,
     private val epg: EpgRepository,
     private val vod: VodRepository,
+    viewers: ViewerRepository,
 ) : ViewModel() {
     val query = MutableStateFlow("")
 
-    val results: StateFlow<SearchResults> = query
-        .debounce(TYPING_PAUSE_MS)
+    // Searched again when the viewer changes: what one may see is not what the next may.
+    val results: StateFlow<SearchResults> = combine(query.debounce(TYPING_PAUSE_MS), viewers.who) { text, _ -> text }
         .mapLatest { raw ->
             val text = raw.trim()
             val id = playback.currentProfileId.value
@@ -69,7 +72,7 @@ class SearchViewModel @Inject constructor(
     fun watch(hit: ProgrammeHit, then: () -> Unit) {
         val id = playback.currentProfileId.value ?: return
         viewModelScope.launch {
-            catalogue.channel(id, hit.streamId)?.let {
+            catalogue.allowedChannel(id, hit.streamId)?.let {
                 playback.tune(it)
                 then()
             }

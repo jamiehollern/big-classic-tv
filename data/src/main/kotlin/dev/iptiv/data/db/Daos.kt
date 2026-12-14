@@ -15,6 +15,23 @@ private const val NOT_HIDDEN =
     "(c.category_id IS NULL OR c.category_id NOT IN " +
         "(SELECT h.category_id FROM hidden_category h WHERE h.profile_id = :profileId AND h.kind = 'LIVE'))"
 
+/*
+ * What a limited viewer may see. `:filterId` is that viewer's id, or 0 for a viewer who
+ * sees everything, which switches the whole condition off.
+ */
+private const val ALLOWED_IDS =
+    "(SELECT a.category_id FROM viewer_allowed a WHERE a.profile_id = :profileId AND a.viewer_id = :filterId AND a.kind = "
+private const val LIVE_ALLOWED = "(:filterId = 0 OR (c.is_adult = 0 AND c.category_id IN $ALLOWED_IDS 'LIVE')))"
+private const val VOD_ALLOWED = "(:filterId = 0 OR v.category_id IN $ALLOWED_IDS 'VOD'))"
+private const val SERIES_ALLOWED = "(:filterId = 0 OR s.category_id IN $ALLOWED_IDS 'SERIES'))"
+
+/** A movie somebody stopped part of the way through. */
+data class VodInProgress(
+    @androidx.room.Embedded val vod: VodEntity,
+    @androidx.room.ColumnInfo(name = "position_ms") val positionMs: Long,
+    @androidx.room.ColumnInfo(name = "duration_ms") val durationMs: Long,
+)
+
 @Dao
 interface CatalogueDao {
     // --- writes (sync layer only) ---
@@ -45,42 +62,61 @@ interface CatalogueDao {
     @Query(
         "SELECT * FROM category WHERE profile_id = :profileId AND kind = :kind AND category_id NOT IN " +
             "(SELECT h.category_id FROM hidden_category h WHERE h.profile_id = :profileId AND h.kind = :kind) " +
+            "AND (:filterId = 0 OR category_id IN $ALLOWED_IDS :kind)) " +
             "ORDER BY sort_index",
     )
-    fun visibleCategories(profileId: Long, kind: ContentKind): Flow<List<CategoryEntity>>
+    fun visibleCategories(profileId: Long, kind: ContentKind, filterId: Long): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM category WHERE profile_id = :profileId ORDER BY kind, sort_index")
+    suspend fun categoriesNow(profileId: Long): List<CategoryEntity>
+
+    /** Live categories holding at least one channel the provider marks as adult. */
+    @Query("SELECT DISTINCT category_id FROM channel WHERE profile_id = :profileId AND is_adult = 1 AND category_id IS NOT NULL")
+    suspend fun adultCategoryIds(profileId: Long): List<String>
 
     // --- channel lineups ---
 
-    @Query("SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND $NOT_HIDDEN ORDER BY c.sort_index")
-    fun allChannels(profileId: Long): Flow<List<ChannelEntity>>
+    @Query(
+        "SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND $NOT_HIDDEN AND $LIVE_ALLOWED ORDER BY c.sort_index",
+    )
+    fun allChannels(profileId: Long, filterId: Long): Flow<List<ChannelEntity>>
 
-    @Query("SELECT * FROM channel WHERE profile_id = :profileId AND category_id = :categoryId ORDER BY sort_index")
-    fun channelsInCategory(profileId: Long, categoryId: String): Flow<List<ChannelEntity>>
+    @Query(
+        "SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND c.category_id = :categoryId " +
+            "AND $LIVE_ALLOWED ORDER BY c.sort_index",
+    )
+    fun channelsInCategory(profileId: Long, categoryId: String, filterId: Long): Flow<List<ChannelEntity>>
 
     @Query(
         "SELECT c.* FROM channel c JOIN favourite f ON f.profile_id = c.profile_id AND f.stream_id = c.stream_id " +
-            "WHERE c.profile_id = :profileId ORDER BY f.added_at",
+            "WHERE c.profile_id = :profileId AND f.viewer_id = :viewerId AND $LIVE_ALLOWED ORDER BY f.added_at",
     )
-    fun favouriteChannels(profileId: Long): Flow<List<ChannelEntity>>
+    fun favouriteChannels(profileId: Long, viewerId: Long, filterId: Long): Flow<List<ChannelEntity>>
 
     @Query(
         "SELECT c.* FROM channel c JOIN recent r ON r.profile_id = c.profile_id AND r.stream_id = c.stream_id " +
-            "WHERE c.profile_id = :profileId ORDER BY r.watched_at DESC",
+            "WHERE c.profile_id = :profileId AND r.viewer_id = :viewerId AND $LIVE_ALLOWED ORDER BY r.watched_at DESC",
     )
-    fun recentChannels(profileId: Long): Flow<List<ChannelEntity>>
+    fun recentChannels(profileId: Long, viewerId: Long, filterId: Long): Flow<List<ChannelEntity>>
+
+    /** The channel, if this viewer may watch it. */
+    @Query("SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND c.stream_id = :streamId AND $LIVE_ALLOWED")
+    suspend fun allowedChannel(profileId: Long, streamId: Long, filterId: Long): ChannelEntity?
 
     @Query("SELECT * FROM channel WHERE profile_id = :profileId AND stream_id = :streamId")
     suspend fun channel(profileId: Long, streamId: Long): ChannelEntity?
 
     /** [position] is the zero-based place in provider order: the channel number minus one. */
-    @Query("SELECT * FROM channel WHERE profile_id = :profileId AND sort_index = :position LIMIT 1")
-    suspend fun channelAt(profileId: Long, position: Int): ChannelEntity?
+    @Query(
+        "SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND c.sort_index = :position AND $LIVE_ALLOWED LIMIT 1",
+    )
+    suspend fun channelAt(profileId: Long, position: Int, filterId: Long): ChannelEntity?
 
     @Query(
         "SELECT c.* FROM channel c WHERE c.profile_id = :profileId AND c.name LIKE '%' || :query || '%' " +
-            "AND $NOT_HIDDEN ORDER BY (c.name LIKE :query || '%') DESC, c.sort_index LIMIT :limit",
+            "AND $NOT_HIDDEN AND $LIVE_ALLOWED ORDER BY (c.name LIKE :query || '%') DESC, c.sort_index LIMIT :limit",
     )
-    suspend fun searchChannels(profileId: Long, query: String, limit: Int): List<ChannelEntity>
+    suspend fun searchChannels(profileId: Long, query: String, limit: Int, filterId: Long): List<ChannelEntity>
 
     /** Lower-cased EPG ids that at least one channel points at. */
     @Query(
@@ -91,35 +127,62 @@ interface CatalogueDao {
 
     // --- movies and series ---
 
-    @Query("SELECT * FROM vod WHERE profile_id = :profileId AND category_id = :categoryId ORDER BY sort_index")
-    fun vodInCategory(profileId: Long, categoryId: String): Flow<List<VodEntity>>
+    @Query(
+        "SELECT v.* FROM vod v WHERE v.profile_id = :profileId AND v.category_id = :categoryId AND $VOD_ALLOWED " +
+            "ORDER BY v.sort_index",
+    )
+    fun vodInCategory(profileId: Long, categoryId: String, filterId: Long): Flow<List<VodEntity>>
 
-    @Query("SELECT * FROM vod WHERE profile_id = :profileId ORDER BY added_at DESC LIMIT :limit")
-    fun recentVod(profileId: Long, limit: Int): Flow<List<VodEntity>>
+    @Query("SELECT v.* FROM vod v WHERE v.profile_id = :profileId AND $VOD_ALLOWED ORDER BY v.added_at DESC LIMIT :limit")
+    fun recentVod(profileId: Long, limit: Int, filterId: Long): Flow<List<VodEntity>>
+
+    /** Movies this viewer stopped part of the way through, the latest first. */
+    @Query(
+        "SELECT v.*, w.position_ms, w.duration_ms FROM watch_progress w " +
+            "JOIN vod v ON v.profile_id = w.profile_id AND v.stream_id = w.item_id " +
+            "WHERE w.profile_id = :profileId AND w.viewer_id = :viewerId AND w.kind = 'movie' AND $VOD_ALLOWED " +
+            "ORDER BY w.updated_at DESC",
+    )
+    fun vodInProgress(profileId: Long, viewerId: Long, filterId: Long): Flow<List<VodInProgress>>
+
+    /** Series with an episode this viewer stopped part of the way through, the latest first. */
+    @Query(
+        "SELECT s.* FROM series s JOIN (SELECT e.series_id AS sid, MAX(w.updated_at) AS at FROM watch_progress w " +
+            "JOIN episode e ON e.profile_id = w.profile_id AND e.episode_id = w.item_id " +
+            "WHERE w.profile_id = :profileId AND w.viewer_id = :viewerId AND w.kind = 'episode' GROUP BY e.series_id) x " +
+            "ON x.sid = s.series_id WHERE s.profile_id = :profileId AND $SERIES_ALLOWED ORDER BY x.at DESC",
+    )
+    fun seriesInProgress(profileId: Long, viewerId: Long, filterId: Long): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM vod WHERE profile_id = :profileId AND stream_id = :streamId")
     suspend fun vod(profileId: Long, streamId: Long): VodEntity?
 
     @Query(
-        "SELECT * FROM vod WHERE profile_id = :profileId AND name LIKE '%' || :query || '%' " +
-            "ORDER BY (name LIKE :query || '%') DESC, name LIMIT :limit",
+        "SELECT v.* FROM vod v WHERE v.profile_id = :profileId AND v.name LIKE '%' || :query || '%' AND $VOD_ALLOWED " +
+            "ORDER BY (v.name LIKE :query || '%') DESC, v.name LIMIT :limit",
     )
-    suspend fun searchVod(profileId: Long, query: String, limit: Int): List<VodEntity>
+    suspend fun searchVod(profileId: Long, query: String, limit: Int, filterId: Long): List<VodEntity>
 
-    @Query("SELECT * FROM series WHERE profile_id = :profileId AND category_id = :categoryId ORDER BY sort_index")
-    fun seriesInCategory(profileId: Long, categoryId: String): Flow<List<SeriesEntity>>
+    @Query(
+        "SELECT s.* FROM series s WHERE s.profile_id = :profileId AND s.category_id = :categoryId AND $SERIES_ALLOWED " +
+            "ORDER BY s.sort_index",
+    )
+    fun seriesInCategory(profileId: Long, categoryId: String, filterId: Long): Flow<List<SeriesEntity>>
 
-    @Query("SELECT * FROM series WHERE profile_id = :profileId ORDER BY last_modified DESC LIMIT :limit")
-    fun recentSeries(profileId: Long, limit: Int): Flow<List<SeriesEntity>>
+    @Query(
+        "SELECT s.* FROM series s WHERE s.profile_id = :profileId AND $SERIES_ALLOWED " +
+            "ORDER BY s.last_modified DESC LIMIT :limit",
+    )
+    fun recentSeries(profileId: Long, limit: Int, filterId: Long): Flow<List<SeriesEntity>>
 
     @Query("SELECT * FROM series WHERE profile_id = :profileId AND series_id = :seriesId")
     suspend fun series(profileId: Long, seriesId: Long): SeriesEntity?
 
     @Query(
-        "SELECT * FROM series WHERE profile_id = :profileId AND name LIKE '%' || :query || '%' " +
-            "ORDER BY (name LIKE :query || '%') DESC, name LIMIT :limit",
+        "SELECT s.* FROM series s WHERE s.profile_id = :profileId AND s.name LIKE '%' || :query || '%' " +
+            "AND $SERIES_ALLOWED ORDER BY (s.name LIKE :query || '%') DESC, s.name LIMIT :limit",
     )
-    suspend fun searchSeries(profileId: Long, query: String, limit: Int): List<SeriesEntity>
+    suspend fun searchSeries(profileId: Long, query: String, limit: Int, filterId: Long): List<SeriesEntity>
 
     @Upsert suspend fun upsertEpisodes(rows: List<EpisodeEntity>)
 
@@ -230,10 +293,10 @@ interface EpgDao {
             "(SELECT epg_id, start_utc, end_utc, title FROM programme " +
             "WHERE profile_id = :profileId AND end_utc > :from AND title LIKE '%' || :query || '%' " +
             "GROUP BY title, start_utc ORDER BY start_utc LIMIT :limit) p " +
-            "JOIN channel c ON c.profile_id = :profileId AND LOWER(c.epg_channel_id) = p.epg_id " +
+            "JOIN channel c ON c.profile_id = :profileId AND LOWER(c.epg_channel_id) = p.epg_id AND $LIVE_ALLOWED " +
             "GROUP BY p.title, p.start_utc ORDER BY p.start_utc",
     )
-    suspend fun searchProgrammes(profileId: Long, query: String, from: Long, limit: Int): List<ProgrammeHit>
+    suspend fun searchProgrammes(profileId: Long, query: String, from: Long, limit: Int, filterId: Long): List<ProgrammeHit>
 
     @Query("SELECT COUNT(*) FROM programme WHERE profile_id = :profileId")
     fun programmeCount(profileId: Long): Flow<Int>
@@ -243,33 +306,74 @@ interface EpgDao {
 interface UserDao {
     @Upsert suspend fun addFavourite(row: FavouriteEntity)
 
-    @Query("DELETE FROM favourite WHERE profile_id = :profileId AND stream_id = :streamId")
-    suspend fun removeFavourite(profileId: Long, streamId: Long)
+    @Query("DELETE FROM favourite WHERE profile_id = :profileId AND viewer_id = :viewerId AND stream_id = :streamId")
+    suspend fun removeFavourite(profileId: Long, viewerId: Long, streamId: Long)
 
-    @Query("SELECT COUNT(*) FROM favourite WHERE profile_id = :profileId AND stream_id = :streamId")
-    suspend fun isFavourite(profileId: Long, streamId: Long): Int
+    @Query("SELECT COUNT(*) FROM favourite WHERE profile_id = :profileId AND viewer_id = :viewerId AND stream_id = :streamId")
+    suspend fun isFavourite(profileId: Long, viewerId: Long, streamId: Long): Int
 
-    @Query("SELECT stream_id FROM favourite WHERE profile_id = :profileId")
-    fun favouriteIds(profileId: Long): Flow<List<Long>>
+    @Query("SELECT stream_id FROM favourite WHERE profile_id = :profileId AND viewer_id = :viewerId")
+    fun favouriteIds(profileId: Long, viewerId: Long): Flow<List<Long>>
 
     /** Returns true when the channel is a favourite afterwards. */
     @Transaction
-    suspend fun toggleFavourite(profileId: Long, streamId: Long, now: Long): Boolean {
-        if (isFavourite(profileId, streamId) > 0) {
-            removeFavourite(profileId, streamId)
+    suspend fun toggleFavourite(profileId: Long, viewerId: Long, streamId: Long, now: Long): Boolean {
+        if (isFavourite(profileId, viewerId, streamId) > 0) {
+            removeFavourite(profileId, viewerId, streamId)
             return false
         }
-        addFavourite(FavouriteEntity(profileId, streamId, now))
+        addFavourite(FavouriteEntity(profileId, viewerId, streamId, now))
         return true
     }
 
     @Upsert suspend fun upsertRecent(row: RecentEntity)
 
     @Query(
-        "DELETE FROM recent WHERE profile_id = :profileId AND stream_id NOT IN " +
-            "(SELECT stream_id FROM recent WHERE profile_id = :profileId ORDER BY watched_at DESC LIMIT :keep)",
+        "DELETE FROM recent WHERE profile_id = :profileId AND viewer_id = :viewerId AND stream_id NOT IN " +
+            "(SELECT stream_id FROM recent WHERE profile_id = :profileId AND viewer_id = :viewerId " +
+            "ORDER BY watched_at DESC LIMIT :keep)",
     )
-    suspend fun trimRecents(profileId: Long, keep: Int)
+    suspend fun trimRecents(profileId: Long, viewerId: Long, keep: Int)
+
+    // --- what a limited viewer may watch ---
+
+    @Query("SELECT category_id FROM viewer_allowed WHERE profile_id = :profileId AND viewer_id = :viewerId AND kind = :kind")
+    fun allowedCategoryIds(profileId: Long, viewerId: Long, kind: ContentKind): Flow<List<String>>
+
+    @Query("SELECT COUNT(*) FROM viewer_allowed WHERE profile_id = :profileId AND viewer_id = :viewerId")
+    suspend fun allowedCount(profileId: Long, viewerId: Long): Int
+
+    @Upsert suspend fun allow(rows: List<ViewerAllowedEntity>)
+
+    @Query(
+        "DELETE FROM viewer_allowed WHERE profile_id = :profileId AND viewer_id = :viewerId AND kind = :kind " +
+            "AND category_id = :categoryId",
+    )
+    suspend fun disallow(profileId: Long, viewerId: Long, kind: ContentKind, categoryId: String)
+
+    @Query("DELETE FROM viewer_allowed WHERE profile_id = :profileId AND viewer_id = :viewerId AND kind = :kind")
+    suspend fun disallowAll(profileId: Long, viewerId: Long, kind: ContentKind)
+
+    @Query("DELETE FROM viewer_allowed WHERE viewer_id = :viewerId")
+    suspend fun forgetAllowed(viewerId: Long)
+
+    @Query("DELETE FROM favourite WHERE viewer_id = :viewerId")
+    suspend fun forgetFavourites(viewerId: Long)
+
+    @Query("DELETE FROM recent WHERE viewer_id = :viewerId")
+    suspend fun forgetRecents(viewerId: Long)
+
+    @Query("DELETE FROM watch_progress WHERE viewer_id = :viewerId")
+    suspend fun forgetProgress(viewerId: Long)
+
+    /** Everything a viewer that is being removed left behind. */
+    @Transaction
+    suspend fun forgetViewer(viewerId: Long) {
+        forgetAllowed(viewerId)
+        forgetFavourites(viewerId)
+        forgetRecents(viewerId)
+        forgetProgress(viewerId)
+    }
 
     @Upsert suspend fun hideCategory(row: HiddenCategoryEntity)
 
@@ -284,11 +388,17 @@ interface UserDao {
 
     @Upsert suspend fun upsertProgress(row: WatchProgressEntity)
 
-    @Query("SELECT * FROM watch_progress WHERE profile_id = :profileId AND kind = :kind AND item_id = :itemId")
-    suspend fun progress(profileId: Long, kind: String, itemId: Long): WatchProgressEntity?
+    @Query(
+        "SELECT * FROM watch_progress WHERE profile_id = :profileId AND viewer_id = :viewerId AND kind = :kind " +
+            "AND item_id = :itemId",
+    )
+    suspend fun progress(profileId: Long, viewerId: Long, kind: String, itemId: Long): WatchProgressEntity?
 
-    @Query("DELETE FROM watch_progress WHERE profile_id = :profileId AND kind = :kind AND item_id = :itemId")
-    suspend fun clearProgress(profileId: Long, kind: String, itemId: Long)
+    @Query(
+        "DELETE FROM watch_progress WHERE profile_id = :profileId AND viewer_id = :viewerId AND kind = :kind " +
+            "AND item_id = :itemId",
+    )
+    suspend fun clearProgress(profileId: Long, viewerId: Long, kind: String, itemId: Long)
 }
 
 @Dao
@@ -340,8 +450,13 @@ interface RecordingDao {
     @Query("SELECT * FROM recording WHERE id = :id")
     suspend fun byId(id: Long): RecordingEntity?
 
-    @Query("SELECT * FROM recording WHERE profile_id = :profileId ORDER BY start_utc DESC")
-    fun all(profileId: Long): Flow<List<RecordingEntity>>
+    /** Recordings this viewer may see: a limited viewer gets only those from channels it may watch. */
+    @Query(
+        "SELECT r.* FROM recording r WHERE r.profile_id = :profileId AND (:filterId = 0 OR r.stream_id IN " +
+            "(SELECT c.stream_id FROM channel c WHERE c.profile_id = :profileId AND $LIVE_ALLOWED)) " +
+            "ORDER BY r.start_utc DESC",
+    )
+    fun all(profileId: Long, filterId: Long): Flow<List<RecordingEntity>>
 
     /** Every profile's rows in one state, soonest first. */
     @Query("SELECT * FROM recording WHERE status = :status ORDER BY start_utc")

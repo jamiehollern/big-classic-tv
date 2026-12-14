@@ -12,7 +12,8 @@ import dev.iptiv.provider.ContentKind
  *    replaced from the provider. Every row carries the sync_stamp of the run that
  *    last saw it; rows with an older stamp are pruned when a run finishes.
  *  - User state (favourite, recent, hidden_category, channel_number): never touched
- *    by sync, so a refresh can not lose what the user set.
+ *    by sync, so a refresh can not lose what the user set. Favourites, recents and
+ *    watch progress belong to one viewer (`viewer_id`); viewer 1 is the one that always exists.
  */
 
 @Entity(tableName = "category", primaryKeys = ["profile_id", "kind", "category_id"])
@@ -66,6 +67,7 @@ data class VodEntity(
     val rating: Double?,
     @ColumnInfo(name = "added_at") val addedAt: Long?,
     @ColumnInfo(name = "sync_stamp") val syncStamp: Long,
+    val year: Int? = null,
 )
 
 @Entity(
@@ -84,6 +86,7 @@ data class SeriesEntity(
     val rating: Double?,
     @ColumnInfo(name = "last_modified") val lastModified: Long?,
     @ColumnInfo(name = "sync_stamp") val syncStamp: Long,
+    val year: Int? = null,
 )
 
 @Entity(tableName = "account", primaryKeys = ["profile_id"])
@@ -115,20 +118,22 @@ data class SyncStateEntity(
 
 // --- user state ---
 
-@Entity(tableName = "favourite", primaryKeys = ["profile_id", "stream_id"])
+@Entity(tableName = "favourite", primaryKeys = ["profile_id", "viewer_id", "stream_id"])
 data class FavouriteEntity(
     @ColumnInfo(name = "profile_id") val profileId: Long,
+    @ColumnInfo(name = "viewer_id") val viewerId: Long,
     @ColumnInfo(name = "stream_id") val streamId: Long,
     @ColumnInfo(name = "added_at") val addedAt: Long,
 )
 
 @Entity(
     tableName = "recent",
-    primaryKeys = ["profile_id", "stream_id"],
+    primaryKeys = ["profile_id", "viewer_id", "stream_id"],
     indices = [Index("profile_id", "watched_at")],
 )
 data class RecentEntity(
     @ColumnInfo(name = "profile_id") val profileId: Long,
+    @ColumnInfo(name = "viewer_id") val viewerId: Long,
     @ColumnInfo(name = "stream_id") val streamId: Long,
     @ColumnInfo(name = "watched_at") val watchedAt: Long,
 )
@@ -136,6 +141,18 @@ data class RecentEntity(
 @Entity(tableName = "hidden_category", primaryKeys = ["profile_id", "kind", "category_id"])
 data class HiddenCategoryEntity(
     @ColumnInfo(name = "profile_id") val profileId: Long,
+    val kind: ContentKind,
+    @ColumnInfo(name = "category_id") val categoryId: String,
+)
+
+/**
+ * A category a limited viewer may watch. A limited viewer sees only what is listed here,
+ * so a category the provider adds later stays out of sight until it is allowed. User state.
+ */
+@Entity(tableName = "viewer_allowed", primaryKeys = ["profile_id", "viewer_id", "kind", "category_id"])
+data class ViewerAllowedEntity(
+    @ColumnInfo(name = "profile_id") val profileId: Long,
+    @ColumnInfo(name = "viewer_id") val viewerId: Long,
     val kind: ContentKind,
     @ColumnInfo(name = "category_id") val categoryId: String,
 )
@@ -225,9 +242,10 @@ data class VodDetailEntity(
 )
 
 /** Where the user got to in a movie or episode. User state. */
-@Entity(tableName = "watch_progress", primaryKeys = ["profile_id", "kind", "item_id"])
+@Entity(tableName = "watch_progress", primaryKeys = ["profile_id", "viewer_id", "kind", "item_id"])
 data class WatchProgressEntity(
     @ColumnInfo(name = "profile_id") val profileId: Long,
+    @ColumnInfo(name = "viewer_id") val viewerId: Long,
     /** "movie" or "episode". */
     val kind: String,
     @ColumnInfo(name = "item_id") val itemId: Long,

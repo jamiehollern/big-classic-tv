@@ -1,6 +1,7 @@
 package dev.iptiv.ui.guide
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -24,6 +27,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,8 +95,21 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
                     listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0))
                 }
             }
+            // An empty list has no grid to focus, so the selected list stands in for it: Down from
+            // the tabs then lands there instead of nowhere.
+            val empty = state.channels.isEmpty()
+            LaunchedEffect(Unit) {
+                // The last channel went from under the focus (the last favourite was removed).
+                snapshotFlow { state.channels.isEmpty() }.collect { nowEmpty ->
+                    if (nowEmpty && state.hasFocus) {
+                        repeat(2) { withFrameNanos { } }
+                        runCatching { gridFocus.requestFocus() }
+                    }
+                }
+            }
             LazyColumn(
-                Modifier.width(176.dp).fillMaxHeight().focusProperties { right = gridFocus },
+                Modifier.width(176.dp).fillMaxHeight()
+                    .focusProperties { right = if (empty) FocusRequester.Cancel else gridFocus },
                 state = listState,
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
@@ -103,6 +120,7 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
                         selected = selected,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)
                             .then(if (selected) Modifier.focusRequester(railFocus) else Modifier)
+                            .then(if (selected && empty) Modifier.focusRequester(gridFocus) else Modifier)
                             // Moving through the list switches lineup at once: it is a local query.
                             .onFocusChanged { if (it.isFocused) vm.browse(entry) },
                     ) {
@@ -115,7 +133,10 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
                     }
                 }
             }
-            GuideGrid(
+            Box(Modifier.fillMaxSize()) {
+            // Nothing to list: no ruler and no "now" line either, just the message.
+            if (empty && state.loaded) EmptyLineup(lineup)
+            else GuideGrid(
                 state = state,
                 onActivate = {
                     val upcoming = vm.upcoming()
@@ -123,9 +144,34 @@ fun GuideTab(gridFocus: FocusRequester, onWatch: () -> Unit, vm: GuideViewModel 
                 },
                 onLongPress = vm::toggleFavourite,
                 onFocusMoved = vm::ensureLoaded,
-                modifier = Modifier.fillMaxSize().focusRequester(gridFocus).focusProperties { left = railFocus },
+                modifier = Modifier.fillMaxSize()
+                    .then(if (empty) Modifier else Modifier.focusRequester(gridFocus))
+                    .focusProperties { left = railFocus },
             )
+            }
         }
+    }
+}
+
+/** What the grid's place shows for a list with nothing in it. */
+@Composable
+private fun EmptyLineup(lineup: Lineup) {
+    val (title, hint) = when (lineup) {
+        Lineup.Favourites -> "No favourites yet" to
+            "Press Play/Pause on a channel in the guide, or hold OK, to add it here. The same again removes it."
+        Lineup.Recent -> "Nothing watched yet" to "Channels you watch are listed here, the latest first."
+        else -> "No channels here" to "This list is empty. Pick another on the left."
+    }
+    Column(
+        Modifier.fillMaxSize().padding(bottom = 60.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = IptivColors.Text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            hint, Modifier.padding(horizontal = 80.dp), color = IptivColors.TextDim,
+            style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -135,19 +181,7 @@ private fun Details(state: GuideState, modifier: Modifier = Modifier) {
     state.dataVersion
     val cell = state.focusedCell()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (cell == null) {
-            Text(
-                if (state.channels.isEmpty()) "No channels here yet" else "",
-                color = IptivColors.TextDim, style = MaterialTheme.typography.titleLarge,
-            )
-            if (state.channels.isEmpty()) {
-                Text(
-                    "Press Play/Pause on a channel in the guide to add it to Favourites.",
-                    color = IptivColors.TextFaint, style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            return@Column
-        }
+        if (cell == null) return@Column
         val channel = cell.channel
         Text(
             "${channel.sortIndex + 1}   ${channel.name}",

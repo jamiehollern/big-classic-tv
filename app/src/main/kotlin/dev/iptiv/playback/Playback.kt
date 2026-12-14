@@ -7,6 +7,8 @@ import dev.iptiv.data.catalogue.CatalogueRepository
 import dev.iptiv.data.catalogue.Lineup
 import dev.iptiv.data.db.ChannelEntity
 import dev.iptiv.data.profile.Profile
+import dev.iptiv.data.profile.Who
+import kotlinx.coroutines.flow.first
 import dev.iptiv.player.PlayerEngine
 import dev.iptiv.provider.Provider
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +56,7 @@ class Playback @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var profile: Profile? = null
+    private var who = Who()
     private var provider: Provider? = null
     private val profileId = MutableStateFlow<Long?>(null)
     val currentProfileId: StateFlow<Long?> = profileId
@@ -82,6 +85,8 @@ class Playback @Inject constructor(
     private var pendingZap: Job? = null
     private var watchedJob: Job? = null
     private var stopped = false
+    /** True while a viewer's last channel is being looked up, so nothing else picks one first. */
+    private var restoring = false
 
     /** True while the app is on screen. */
     var visible = false
@@ -112,7 +117,7 @@ class Playback @Inject constructor(
                 val id = liveId
                 when {
                     // First run: nothing watched yet, so start on the first channel.
-                    id == null && list.isNotEmpty() && _lineup.value == Lineup.All -> tune(list[0])
+                    id == null && !restoring && list.isNotEmpty() && _lineup.value == Lineup.All -> tune(list[0])
                     id != null -> list.firstOrNull { it.streamId == id }?.let { fresh ->
                         if (_shown.value?.streamId == id) _shown.value = fresh
                     }
@@ -121,13 +126,20 @@ class Playback @Inject constructor(
         }
     }
 
-    /** Called as soon as the active profile is known. Starts the last-watched channel at once. */
-    fun bind(profile: Profile) {
-        if (this.profile == profile) return
+    /**
+     * Called as soon as the active profile and the viewer are known, and again when either
+     * changes. Starts the viewer's last-watched channel at once.
+     */
+    fun bind(profile: Profile, who: Who) {
+        if (this.profile == profile && this.who == who) return
         // Switching profile ends a recording made on the old one. A first bind does not:
-        // a scheduled recording may have started before the app was opened.
-        if (this.profile != null) engine.stopRecording()
+        // a scheduled recording may have started before the app was opened. Nor does a
+        // change of viewer: the recording is the household's.
+        if (this.profile != null && this.profile != profile) engine.stopRecording()
+        saveProgress()
+        pendingZap?.cancel()
         this.profile = profile
+        this.who = who
         val provider = providers.create(profile).also { this.provider = it }
         engine.config = engine.config.copy(
             startBufferMs = settings.startBufferMs.value,
@@ -139,10 +151,21 @@ class Playback @Inject constructor(
         _shown.value = null
         _nowPlaying.value = null
 
-        val last = settings.lastChannel(profile.id)
+        val last = settings.lastChannel(profile.id, who.viewerId)
+        val limited = who.filterId != 0L
         if (adoptRecording()) {
-            // A recording is already downloading: that channel is what there is to watch.
-        } else if (last != null) {
+            // A recording is already downloading: that channel is what there is to watch,
+            // unless this viewer may not. Then it carries on with nothing on screen.
+            if (limited) scope.launch {
+                val id = liveId
+                if (id != null && repo.allowedChannel(profile.id, id) == null && this@Playback.who == who) {
+                    engine.detach()
+                    liveId = null
+                    _shown.value = null
+                    _nowPlaying.value = null
+                }
+            }
+        } else if (last != null && !limited) {
             // Play before Room has answered: the URL only needs the id.
             _lineup.value = Lineup.fromKey(last.lineupKey)
             liveId = last.streamId
@@ -153,6 +176,18 @@ class Playback @Inject constructor(
                     _shown.value = channel
                     _nowPlaying.value = NowPlaying.Live(channel)
                 }
+            }
+        } else {
+            // A limited viewer's channel is checked against what they may watch before a frame
+            // of it is shown; a viewer with no last channel starts on the first one.
+            engine.stop()
+            restoring = true
+            scope.launch {
+                val channel = last?.let { repo.allowedChannel(profile.id, it.streamId) }
+                restoring = false
+                if (this@Playback.who != who || this@Playback.profile != profile || liveId != null) return@launch
+                if (channel != null) tune(channel, Lineup.fromKey(last.lineupKey))
+                else repo.channels(profile.id, Lineup.All).first().firstOrNull()?.let { tune(it, Lineup.All) }
             }
         }
         profileId.value = profile.id
@@ -194,7 +229,7 @@ class Playback @Inject constructor(
     fun previous(): Boolean {
         val id = profile?.id ?: return false
         val target = previousId ?: return false
-        scope.launch { repo.channel(id, target)?.let { tune(it) } }
+        scope.launch { repo.allowedChannel(id, target)?.let { tune(it) } }
         return true
     }
 
@@ -284,7 +319,7 @@ class Playback @Inject constructor(
         saveProgress()
         pendingZap?.cancel()
         scope.launch {
-            val resumeAt = progress.resumePosition(profile.id, kind, itemId)
+            val resumeAt = progress.resumePosition(profile.id, who.viewerId, kind, itemId)
             _nowPlaying.value = NowPlaying.Video(title, subtitle, kind, itemId)
             engine.play(url, live = false, positionMs = resumeAt)
         }
@@ -340,12 +375,13 @@ class Playback @Inject constructor(
         liveId = channel.streamId
         _nowPlaying.value = NowPlaying.Live(channel)
         engine.play(provider.liveUrl(channel.streamId))
-        settings.saveLastChannel(profile.id, channel.streamId, _lineup.value.key)
+        val viewerId = who.viewerId
+        settings.saveLastChannel(profile.id, viewerId, channel.streamId, _lineup.value.key)
         watchedJob?.cancel()
         watchedJob = scope.launch {
             // Only channels actually watched, not ones zapped past, count as recent.
             delay(RECENT_AFTER_MS)
-            repo.markWatched(profile.id, channel.streamId)
+            repo.markWatched(profile.id, viewerId, channel.streamId)
         }
     }
 
@@ -354,7 +390,8 @@ class Playback @Inject constructor(
         val video = _nowPlaying.value as? NowPlaying.Video ?: return
         val position = engine.positionMs()
         val duration = engine.durationMs()
-        scope.launch { progress.save(profile.id, video.kind, video.itemId, position, duration) }
+        val viewerId = who.viewerId
+        scope.launch { progress.save(profile.id, viewerId, video.kind, video.itemId, position, duration) }
     }
 
     private companion object {

@@ -66,6 +66,9 @@ class FocusedCell(
 class GuideState(nowSec: Long) {
     var channels by mutableStateOf<List<ChannelEntity>>(emptyList())
         private set
+    /** False until the first lineup has been read, so "nothing here" is not shown while it loads. */
+    var loaded by mutableStateOf(false)
+        private set
 
     /** Programme data by lower-cased EPG id. Mutated on the main thread only; bump [dataVersion] after. */
     val rows = HashMap<String, RowData>()
@@ -120,6 +123,7 @@ class GuideState(nowSec: Long) {
     /** Replaces the lineup, keeping focus on [keepStreamId] when it is still there. */
     fun setChannels(list: List<ChannelEntity>, keepStreamId: Long?) {
         channels = list
+        loaded = true
         val index = if (keepStreamId == null) -1 else list.indexOfFirst { it.streamId == keepStreamId }
         focusRow = index.coerceAtLeast(0).coerceAtMost((list.size - 1).coerceAtLeast(0))
         settleScroll(snap = true)

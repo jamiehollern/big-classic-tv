@@ -10,15 +10,15 @@ import javax.inject.Singleton
 class WatchProgress @Inject constructor(private val user: UserDao) {
 
     /** 0 when there is nothing worth resuming. */
-    suspend fun resumePosition(profileId: Long, kind: String, itemId: Long): Long =
-        user.progress(profileId, kind, itemId)?.positionMs ?: 0
+    suspend fun resumePosition(profileId: Long, viewerId: Long, kind: String, itemId: Long): Long =
+        user.progress(profileId, viewerId, kind, itemId)?.positionMs ?: 0
 
-    suspend fun save(profileId: Long, kind: String, itemId: Long, positionMs: Long, durationMs: Long) {
+    suspend fun save(profileId: Long, viewerId: Long, kind: String, itemId: Long, positionMs: Long, durationMs: Long) {
         val nearStart = positionMs < 60_000
         val nearEnd = durationMs > 0 && positionMs > durationMs * 0.95
-        if (nearStart || nearEnd) user.clearProgress(profileId, kind, itemId)
+        if (nearStart || nearEnd) user.clearProgress(profileId, viewerId, kind, itemId)
         else user.upsertProgress(
-            WatchProgressEntity(profileId, kind, itemId, positionMs, durationMs, System.currentTimeMillis()),
+            WatchProgressEntity(profileId, viewerId, kind, itemId, positionMs, durationMs, System.currentTimeMillis()),
         )
     }
 

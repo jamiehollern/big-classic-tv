@@ -59,7 +59,7 @@ internal class ProfileStateSerializer(private val cipher: KeystoreCipher) : Seri
         val blob = input.readBytes()
         if (blob.isEmpty()) return defaultValue
         return try {
-            Json.decodeFromString(ProfileState.serializer(), cipher.decrypt(blob).decodeToString())
+            json.decodeFromString(ProfileState.serializer(), cipher.decrypt(blob).decodeToString())
         } catch (e: GeneralSecurityException) {
             throw CorruptionException("Stored profiles can not be decrypted", e)
         } catch (e: SerializationException) {
@@ -68,6 +68,11 @@ internal class ProfileStateSerializer(private val cipher: KeystoreCipher) : Seri
     }
 
     override suspend fun writeTo(t: ProfileState, output: OutputStream) {
-        output.write(cipher.encrypt(Json.encodeToString(ProfileState.serializer(), t).encodeToByteArray()))
+        output.write(cipher.encrypt(json.encodeToString(ProfileState.serializer(), t).encodeToByteArray()))
+    }
+
+    private companion object {
+        /** A field a newer build added must not make this one throw the sign-in away. */
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

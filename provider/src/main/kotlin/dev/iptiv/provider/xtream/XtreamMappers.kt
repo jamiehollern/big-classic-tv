@@ -65,7 +65,21 @@ internal fun JsonObject.toVodItem(): VodItem? {
         extension = str("container_extension")?.trimStart('.') ?: "mp4",
         rating = double("rating"),
         addedAt = long("added"),
+        year = releaseYear(str("year"), str("releaseDate"), str("release_date"), name = str("name")),
     )
+}
+
+private val LEADING_YEAR = Regex("""^\s*((?:19|20)\d\d)(?!\d)""")
+private val YEAR_IN_NAME = Regex("""[(\[]((?:19|20)\d\d)[)\]]""")
+
+/**
+ * The release year from the first of [dates] that starts with one ("2019-03-28", "2019"),
+ * else from a year in brackets in [name] ("Ip Man (2008)"). Lists rarely carry a date for
+ * movies, but their names usually end in the year.
+ */
+internal fun releaseYear(vararg dates: String?, name: String?): Int? {
+    for (date in dates) date?.let(LEADING_YEAR::find)?.let { return it.groupValues[1].toInt() }
+    return name?.let { YEAR_IN_NAME.findAll(it).lastOrNull() }?.groupValues?.get(1)?.toInt()
 }
 
 internal fun JsonObject.toSeriesItem(): SeriesItem? {
@@ -78,6 +92,7 @@ internal fun JsonObject.toSeriesItem(): SeriesItem? {
         plot = str("plot"),
         rating = double("rating"),
         lastModified = long("last_modified"),
+        year = releaseYear(str("releaseDate"), str("release_date"), str("year"), name = str("name")),
     )
 }
 

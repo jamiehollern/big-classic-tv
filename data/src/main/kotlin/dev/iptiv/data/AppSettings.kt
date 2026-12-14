@@ -69,6 +69,12 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
     val recordingsMb = IntSetting("recordings_mb", 4096, listOf(1024, 2048, 4096))
     val debugOverlay = BoolSetting("debug_overlay", false)
 
+    /** How the Movies and Series lists are ordered and the lowest rating they show (0 is any). */
+    val movieSort = IntSetting("movie_sort", 0, listOf(0, 1, 2, 3))
+    val movieMinRating = IntSetting("movie_min_rating", 0, listOf(0, 5, 6, 7, 8))
+    val seriesSort = IntSetting("series_sort", 0, listOf(0, 1, 2, 3))
+    val seriesMinRating = IntSetting("series_min_rating", 0, listOf(0, 5, 6, 7, 8))
+
     /** True once a profile's channel list has been downloaded for the first time. */
     fun isSetUp(profileId: Long): Boolean = prefs.getBoolean("set_up_$profileId", false)
 
@@ -76,12 +82,17 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 
     data class LastChannel(val streamId: Long, val lineupKey: String?)
 
-    fun lastChannel(profileId: Long): LastChannel? {
-        val id = prefs.getLong("last_stream_$profileId", -1)
-        return if (id < 0) null else LastChannel(id, prefs.getString("last_lineup_$profileId", null))
+    /** Each viewer comes back to their own channel. The first viewer keeps the keys used before viewers existed. */
+    private fun whose(profileId: Long, viewerId: Long) = if (viewerId == 1L) "$profileId" else "${profileId}_v$viewerId"
+
+    fun lastChannel(profileId: Long, viewerId: Long = 1): LastChannel? {
+        val key = whose(profileId, viewerId)
+        val id = prefs.getLong("last_stream_$key", -1)
+        return if (id < 0) null else LastChannel(id, prefs.getString("last_lineup_$key", null))
     }
 
-    fun saveLastChannel(profileId: Long, streamId: Long, lineupKey: String) {
-        prefs.edit().putLong("last_stream_$profileId", streamId).putString("last_lineup_$profileId", lineupKey).apply()
+    fun saveLastChannel(profileId: Long, viewerId: Long, streamId: Long, lineupKey: String) {
+        val key = whose(profileId, viewerId)
+        prefs.edit().putLong("last_stream_$key", streamId).putString("last_lineup_$key", lineupKey).apply()
     }
 }

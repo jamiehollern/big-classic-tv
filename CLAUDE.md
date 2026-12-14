@@ -16,7 +16,7 @@ local-network access for an adb daemon started from the PhpStorm/Claude session.
 1. **The UI never waits on the network.** Screens read Room through repository Flows. Only the sync layer
    (`:data/sync`) and playback talk to the provider. No spinner may ever cover the guide or the player.
 2. **Room is the single source of truth.** Synced tables are written only by the sync layer. User-state tables
-   (`favourite`, `recent`, `hidden_category`, `channel_number`, `watch_progress`, `recording`) are never touched by sync.
+   (`favourite`, `recent`, `hidden_category`, `viewer_allowed`, `channel_number`, `watch_progress`, `recording`) are never touched by sync.
 3. **UI code never imports `dev.iptiv.provider.xtream`.** `ProviderFactory` in `:data` is the only place that picks
    a `Provider` implementation, so an `M3uProvider` can be added without UI changes.
 4. **Credentials never appear in code, git, or logs.** Profiles live in an encrypted DataStore (AES-GCM, Android
@@ -67,7 +67,7 @@ Package root is `dev.iptiv`. Application id is `tv.bigclassic`.
   15 minutes in the background (WorkManager's minimum period). All runs share one unique work name.
 - **Dependency versions** live only in `gradle/libs.versions.toml`. Check Google Maven / Maven Central for the
   latest stable before adding or bumping; do not guess.
-- **Room schema:** write a migration for every change (see `IptivDatabase.MIGRATION_2_3`) and compare it with
+- **Room schema:** write a migration for every change (see `IptivDatabase.MIGRATION_3_4`) and compare it with
   the exported schema: a destructive rebuild would delete favourites and recordings. The destructive
   fallback is only still there for versions older than 2.
   Exported schemas live in `data/schemas`.
@@ -99,6 +99,7 @@ scripts/capture-fixtures.sh    # refresh testdata/real from the provider (debug 
   `manifest.json` records the totals and the capture time, which those tests use as "now".
 - GitHub Actions (`.github/workflows/ci.yml`) runs the unit tests and builds the debug app on every push.
 - There are no database or UI tests yet: DAO SQL and Compose screens are only checked on the device.
+  That includes the viewer filter and the 3-to-4 migration.
 
 Measure performance only on the release build on the real device. `tv.sh run release` also runs
 `cmd package compile -m speed`, because the Cube (API 28, not rooted) cannot use a Baseline Profile.
@@ -136,6 +137,38 @@ deletes the saved sign-in. The Baseline Profile generator needs API 33+ or a roo
   `GuideViewModel` and held as parallel arrays (`RowData`). Logos for the Canvas come from `LogoCache`.
 - The guide is refreshed with `If-None-Match` / `If-Modified-Since`; an unchanged guide costs one small
   request. `EpgIngestor` upserts under a new generation and prunes old rows only after a non-empty parse.
+
+## Viewers: profiles, PINs and limits
+
+On screen a "profile" is a **viewer** (`Viewer`, `ViewerRepository` in `:data/profile`): a person, not a
+sign-in. The provider sign-in (`Profile`) is called a "provider account" on screen. Viewers are stored in the
+same encrypted DataStore as the sign-ins; viewer 1 always exists and owns whatever was saved before viewers did.
+
+- Favourites, recents, watch progress and the last channel are per viewer (`viewer_id`). Recordings and
+  hidden categories are the household's.
+- A **limited** viewer sees only the categories listed for it in `viewer_allowed` (an allow list, so a
+  category the provider adds later starts out blocked) and never a channel flagged `is_adult`. Turning the
+  limit on allows everything whose name does not look adult (`ViewerRepository.looksAdult`), to be reviewed.
+- The filter is in SQL (`LIVE_ALLOWED`, `VOD_ALLOWED`, `SERIES_ALLOWED` in `Daos.kt`, driven by `:filterId`,
+  0 for no limit). Repositories read `ViewerRepository.who` themselves, so screens never pass a viewer and a
+  list follows a change of viewer by itself. **Any new query that shows content must take `filterId`.**
+  `CatalogueRepository.channel` is deliberately unfiltered (recording); viewer-driven code uses `allowedChannel`.
+- A limited viewer's Settings tab has one row, Switch profile. Everything else there could undo the limit.
+- Which viewer is in use is kept in memory only. At start, and after five minutes off screen
+  (`RootViewModel.onBackOnScreen`), the app starts as the viewer set in Settings, else the last one; if that
+  one has a PIN, `WhoScreen` is shown and nothing plays until it is entered. PINs are four digits, stored as
+  PBKDF2 hashes; five wrong tries lock entry for a minute. There is no recovery: a forgotten PIN on the only
+  unlimited viewer means clearing the app's data and signing in again.
+- Once a build with viewers has run, do not install an older build over it: the older one can not read the
+  stored profiles (it would treat them as corrupt and drop the sign-in) and has no database downgrade.
+
+## Movies and series lists
+
+Order (`VodSort`: as listed, top rated, newest release, A to Z) and a lowest rating are two chips above the
+posters, kept in `AppSettings` per tab and applied in memory in `VodViewModel`. The release year comes from
+the provider's date field, else from a year in brackets in the name (`releaseYear` in `XtreamMappers.kt`).
+"Continue watching" lists what the viewer stopped part of the way through (`watch_progress`), the latest
+first; a series is there while one of its episodes is unfinished. It is not filtered or reordered.
 
 ## Measured on the Cube (release build, 13 Dec 2026)
 
@@ -186,6 +219,8 @@ and the `recording` table (`:data`) hold the list; files are `filesDir/recording
 
 Recording does not: include what was already in the pause buffer when it starts, play a recording
 that is still being made, or use USB storage.
+There is no "all movies" list: order and rating apply to the category shown, and "Recently added" is the
+latest 120. Finishing an episode does not offer the next one in Continue watching.
 Channel renumbering and reordering (`channel_number` table exists, nothing writes it). Tunneled playback is
 not enabled and has not been evaluated. Catch-up playback is wired (OK on a past programme of an archive
 channel) but has not been tested against the provider. `M3uProvider` does not exist; only the seam for it.

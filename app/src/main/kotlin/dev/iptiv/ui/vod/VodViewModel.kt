@@ -3,7 +3,10 @@ package dev.iptiv.ui.vod
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.iptiv.data.AppSettings
 import dev.iptiv.data.catalogue.CatalogueRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import dev.iptiv.data.db.CategoryEntity
 import dev.iptiv.data.db.EpisodeEntity
 import dev.iptiv.data.db.VodDetailEntity
@@ -26,7 +29,35 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** A movie or a series as the poster grid shows it. */
-data class Poster(val id: Long, val name: String, val image: String?, val rating: Double?, val plot: String?)
+data class Poster(
+    val id: Long,
+    val name: String,
+    val image: String?,
+    val rating: Double?,
+    val plot: String?,
+    val year: Int? = null,
+    /** How far through it the viewer is, 0..1; null when it has not been started. */
+    val progress: Float? = null,
+)
+
+/** The orders a shelf can be put in. Kept in settings by position, so add new ones at the end. */
+enum class VodSort(val label: String) {
+    Listed("As listed"), Rating("Top rated"), Year("Newest release"), Name("A to Z");
+
+    fun arrange(list: List<Poster>, minRating: Int): List<Poster> {
+        val kept = if (minRating <= 0) list else list.filter { (it.rating ?: 0.0) >= minRating }
+        return when (this) {
+            Listed -> kept
+            Rating -> kept.sortedByDescending { it.rating ?: 0.0 }
+            Year -> kept.sortedByDescending { it.year ?: 0 }
+            Name -> kept.sortedBy { it.name.lowercase() }
+        }
+    }
+
+    companion object {
+        fun of(position: Int): VodSort = entries.getOrElse(position) { Listed }
+    }
+}
 
 /** What a details page is showing. */
 sealed interface DetailTarget {
@@ -39,15 +70,26 @@ sealed interface DetailTarget {
 class Shelf(
     val kind: ContentKind,
     val categories: StateFlow<List<CategoryEntity>>,
-    /** Null is "Recently added". */
+    /** Null is "Recently added"; [CONTINUE] is what the viewer has started. */
     val category: MutableStateFlow<String?>,
     val posters: StateFlow<List<Poster>?>,
+    /** True when the viewer has started something, so "Continue watching" is offered. */
+    val hasContinue: StateFlow<Boolean>,
+    /** Position in [VodSort]. */
+    val sort: AppSettings.IntSetting,
+    /** The lowest rating shown; 0 is any. */
+    val minRating: AppSettings.IntSetting,
 ) {
     /** The poster last opened, so focus can return to it. */
     var lastOpened: Long? = null
 
     /** True from opening a details page until focus has been put back, or the tab was left. */
     var returnPending = false
+
+    companion object {
+        /** Stands in for a category id; no provider id starts with a NUL. */
+        const val CONTINUE = "\u0000continue"
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,26 +98,61 @@ class VodViewModel @Inject constructor(
     private val playback: Playback,
     private val catalogue: CatalogueRepository,
     private val vod: VodRepository,
+    settings: AppSettings,
 ) : ViewModel() {
     private val profileId = playback.currentProfileId
 
-    val movies = shelf(ContentKind.VOD) { id, category ->
-        vod.movies(id, category).map { list -> list.map { Poster(it.streamId, it.name, it.poster, it.rating, null) } }
-    }
-    val series = shelf(ContentKind.SERIES) { id, category ->
-        vod.series(id, category).map { list -> list.map { Poster(it.seriesId, it.name, it.cover, it.rating, it.plot) } }
-    }
+    val movies = shelf(
+        ContentKind.VOD, settings.movieSort, settings.movieMinRating,
+        load = { id, category ->
+            vod.movies(id, category).map { list -> list.map { Poster(it.streamId, it.name, it.poster, it.rating, null, it.year) } }
+        },
+        started = { id ->
+            vod.moviesInProgress(id).map { list ->
+                list.map {
+                    val done = if (it.durationMs > 0) it.positionMs.toFloat() / it.durationMs else 0f
+                    Poster(it.vod.streamId, it.vod.name, it.vod.poster, it.vod.rating, null, it.vod.year, done)
+                }
+            }
+        },
+    )
+    val series = shelf(
+        ContentKind.SERIES, settings.seriesSort, settings.seriesMinRating,
+        load = { id, category ->
+            vod.series(id, category).map { list -> list.map { Poster(it.seriesId, it.name, it.cover, it.rating, it.plot, it.year) } }
+        },
+        started = { id ->
+            vod.seriesInProgress(id).map { list -> list.map { Poster(it.seriesId, it.name, it.cover, it.rating, it.plot, it.year) } }
+        },
+    )
 
-    private fun shelf(kind: ContentKind, load: (Long, String?) -> Flow<List<Poster>>): Shelf {
+    private fun shelf(
+        kind: ContentKind,
+        sort: AppSettings.IntSetting,
+        minRating: AppSettings.IntSetting,
+        load: (Long, String?) -> Flow<List<Poster>>,
+        started: (Long) -> Flow<List<Poster>>,
+    ): Shelf {
         val category = MutableStateFlow<String?>(null)
+        val continuing = profileId.filterNotNull().flatMapLatest(started)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
         return Shelf(
             kind,
             profileId.filterNotNull().flatMapLatest { catalogue.categories(it, kind) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()),
             category,
             combine(profileId.filterNotNull(), category, ::Pair)
-                .flatMapLatest { (id, c) -> load(id, c) }
+                .flatMapLatest { (id, c) ->
+                    // What was started keeps its own order, the latest first, and is never filtered.
+                    if (c == Shelf.CONTINUE) continuing
+                    else combine(load(id, c), sort.flow, minRating.flow) { list, order, min ->
+                        VodSort.of(order).arrange(list, min)
+                    }.flowOn(Dispatchers.Default)
+                }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null),
+            continuing.map { !it.isNullOrEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false),
+            sort,
+            minRating,
         )
     }
 

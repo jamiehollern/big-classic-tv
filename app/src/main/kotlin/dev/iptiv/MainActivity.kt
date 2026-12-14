@@ -28,6 +28,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.iptiv.ui.theme.IptivTheme
+import dev.iptiv.ui.viewers.WhoScreen
+import androidx.activity.viewModels
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -42,6 +44,19 @@ class MainActivity : ComponentActivity() {
             Log.i("BigClassic", "key ${KeyEvent.keyCodeToString(event.keyCode)}")
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private val rootModel: RootViewModel by viewModels()
+
+    override fun onStart() {
+        // Before the screens hear about it, so a locked viewer's channel is never started.
+        rootModel.onBackOnScreen()
+        super.onStart()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        rootModel.onLeftScreen()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,13 +82,25 @@ class MainActivity : ComponentActivity() {
                             val adding by root.addingProfile.collectAsStateWithLifecycle()
                             // A new profile becomes the active one, which closes the sign-in screen.
                             LaunchedEffect(s.profile.id) { root.addingProfile.value = false }
+                            val choosing by root.choosingViewer.collectAsStateWithLifecycle()
+                            val viewer = s.viewer
                             if (adding) {
                                 BackHandler { root.addingProfile.value = false }
                                 ProfileSetupScreen()
+                            } else if (viewer == null || choosing) {
+                                val viewers by root.viewerList.collectAsStateWithLifecycle()
+                                WhoScreen(
+                                    viewers, viewer, root::enter,
+                                    onCancel = if (viewer == null) null else ({ root.choosingViewer.value = false }),
+                                )
                             } else {
                                 // Read from preferences, so a normal start goes straight to the picture.
                                 var setUp by remember(s.profile.id) { mutableStateOf(root.isSetUp(s.profile.id) && !previewFirstRun) }
-                                if (setUp) TvShell(s.profile, mute, onAddProfile = { root.addingProfile.value = true })
+                                if (setUp) TvShell(
+                                    s.profile, viewer, mute,
+                                    onAddProfile = { root.addingProfile.value = true },
+                                    onSwitchViewer = { root.choosingViewer.value = true },
+                                )
                                 else FirstRunScreen(s.profile, onDone = { setUp = true }, preview = previewFirstRun)
                             }
                         }

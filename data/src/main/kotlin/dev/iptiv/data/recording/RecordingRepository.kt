@@ -6,7 +6,10 @@ import dev.iptiv.data.AppSettings
 import dev.iptiv.data.db.RecordingDao
 import dev.iptiv.data.db.RecordingEntity
 import kotlinx.coroutines.Dispatchers
+import dev.iptiv.data.profile.ViewerRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -22,10 +25,13 @@ class RecordingRepository @Inject constructor(
     @ApplicationContext context: Context,
     private val dao: RecordingDao,
     private val settings: AppSettings,
+    private val viewers: ViewerRepository,
 ) {
     private val dir = File(context.filesDir, "recordings")
 
-    fun all(profileId: Long): Flow<List<RecordingEntity>> = dao.all(profileId)
+    /** What the viewer in use may see: a limited viewer gets only recordings from channels it may watch. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun all(profileId: Long): Flow<List<RecordingEntity>> = viewers.who.flatMapLatest { dao.all(profileId, it.filterId) }
 
     suspend fun byId(id: Long): RecordingEntity? = dao.byId(id)
 
